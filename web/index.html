@@ -830,7 +830,7 @@ const hasLive = !!(SB_URL && SB_KEY), prefs = LS.get('tc_prefs', {});
 const pref = (k, d, q) => q && qs.has(q) ? qs.get(q) !== '0' : (k in prefs ? prefs[k] : d);
 const UNION = { lat: 43.6453, lon: -79.3806 };
 const S = { tab: 'map', sigma: 1, depth: 1, hour: qs.get('hour') ? +qs.get('hour') : 8.25, showK: false,
-  showCong: pref('showCong', true), showClo: pref('showClo', true, 'events'), showInc: pref('showInc', true, 'events'), showMinor: pref('showMinor', false), showTtc: pref('showTtc', true),
+  showCong: pref('showCong', true), showClo: pref('showClo', true, 'events'), showInc: pref('showInc', true, 'events'), showMinor: pref('showMinor', false), showTtc: pref('showTtc2', false),
   showLabels: pref('showLabels', true), showRings: pref('showRings', true), wallsOn: pref('wallsOn', true, 'walls'), cb: pref('cb', false), dark: pref('dark', null),
   feed: ['tomtom', 'esri', 'blend'].includes(qs.get('feed')) ? qs.get('feed') : 'blend', source: hasLive && qs.get('mode') !== 'sim' ? 'live' : 'sim',
   origin: { ...UNION }, originMode: 'pin', pinStart: { ...UNION }, stops: [], pin: null, me: null, pickStart: false, grid: null };
@@ -1028,6 +1028,31 @@ function drawIcon(c, kind, x, y, r) {
   else { c.fillRect(x - r * .11, y - r * .6, r * .22, r * .72); c.beginPath(); c.arc(x, y + r * .42, r * .14, 0, 7); c.fill(); }
 }
 function drawBadge(c, x, y, txt, bg, fg = '#fff') { c.font = '700 11px system-ui,sans-serif'; const w = Math.max(22, c.measureText(txt).width + 10); c.fillStyle = bg; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.rect(x - w / 2, y - 8, w, 16); c.fill(); c.stroke(); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, y + .5); return w; }
+
+// ---------- light flow field: streaks follow nearby moving vehicles, faster where traffic is faster ----------
+const FLOW = []; let flowT = 0;
+function drawFlow(now) {
+  if (!S.grid || !TT.veh.size) return;
+  const dt = Math.min(0.05, (now - (flowT || now)) / 1000); flowT = now;
+  const mv = []; for (const v of TT.veh.values()) if (v.speed > 1 && v.bearing != null && inBox(v.lat, v.lon)) { const b = v.bearing * Math.PI / 180; mv.push([v.lat, v.lon, Math.sin(b), Math.cos(b)]); }
+  if (mv.length < 5) return;
+  const bb = F.bbox, N = 260;
+  while (FLOW.length < N) FLOW.push({ lat: bb.s + Math.random() * (bb.n - bb.s), lon: bb.w + Math.random() * (bb.e - bb.w), age: Math.random() * 4, tr: [] });
+  g2.lineWidth = 1.6; g2.strokeStyle = dark ? 'rgba(255,255,255,.55)' : 'rgba(30,40,60,.45)';
+  g2.beginPath();
+  for (const q of FLOW) {
+    let ex = 0, ny = 0, w = 0;
+    for (const m of mv) { const dy = m[0] - q.lat, dx = (m[1] - q.lon) * 0.72, d2 = dx * dx + dy * dy + 1e-7; if (d2 > 4e-5) continue; const k = 1 / d2; ex += m[2] * k; ny += m[3] * k; w += k; }
+    q.age += dt;
+    if (!w || q.age > 5 || !inBox(q.lat, q.lon)) { q.lat = bb.s + Math.random() * (bb.n - bb.s); q.lon = bb.w + Math.random() * (bb.e - bb.w); q.age = 0; q.tr = []; continue; }
+    const [ci, cj] = latLonToCell(S.grid, q), r = clamp(localSpeed(S.grid.r, S.grid.nx, S.grid.ny, ci, cj, 1) || 0.5, 0.1, 1);
+    const n = Math.hypot(ex, ny) || 1, sp = 0.00045 * r * dt;
+    q.lat += ny / n * sp; q.lon += ex / n * sp / 0.72;
+    q.tr.push(LL(q.lat, q.lon)); if (q.tr.length > 8) q.tr.shift();
+    if (q.tr.length > 1) { g2.moveTo(q.tr[0][0], q.tr[0][1]); for (const p of q.tr) g2.lineTo(p[0], p[1]); }
+  }
+  g2.stroke();
+}
 function drawOverlay(now) {
   const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(VW * dpr), H = Math.round(VH * dpr);
   if (ov.width !== W || ov.height !== H) { ov.width = W; ov.height = H; }
@@ -1047,7 +1072,10 @@ function drawOverlay(now) {
     if (top && free(top[0], top[1] - 9, 50, 16)) text(top[0], top[1] - 9, ring.m + ' min', dark ? '#b9c6ff' : '#3f51d1', '700 12px system-ui,sans-serif');
   }
   // route: thick blue with a white edge
-  if (ROUTE) for (const leg of ROUTE.legs) { const pts = leg.pts.map(p => R(p[0], p[1])); line(pts, 10, '#fff'); line(pts, 6, '#1a73e8'); }
+  if (ROAD.foot) { const pts = ROAD.foot.geometry.coordinates.map(c => LL(c[1], c[0])); g2.setLineDash([2, 9]); line(pts, 6, dark ? '#c9f2d0' : '#2E7D32'); g2.setLineDash([]); }
+  if (ROAD.car) { const pts = ROAD.car.geometry.coordinates.map(c => LL(c[1], c[0])); line(pts, 10, '#fff'); line(pts, 6, '#1a73e8'); }
+  else if (ROUTE) for (const leg of ROUTE.legs) { const pts = leg.pts.map(p => R(p[0], p[1])); line(pts, 10, '#fff'); line(pts, 6, '#1a73e8'); }
+  drawFlow(now);
   // transit: small red dots with fading tails, route numbers when zoomed in
   const TTCC = dark ? '#9fb3c8' : '#455a64'; if (S.showTtc) for (const v of TT.veh.values()) {
     const u = clamp((now - v.t0) / 30000, 0, 1), lat = v.flat + (v.lat - v.flat) * u, lon = v.flon + (v.lon - v.flon) * u; v.clat = lat; v.clon = lon;
@@ -1118,7 +1146,7 @@ function startEvents() {
 // STUB: Ontario 511 (https://511on.ca/api/v2/get/event?format=json) returns 400 "Invalid Key" without a developer key (checked 2026-12-10).
 async function load511() { if (!CONFIG.ON511_KEY) return; /* not implemented until a key exists */ }
 async function loadTtc() {
-  if (!sb || !S.showTtc) return;
+  if (!sb) return;
   try {
     const b = DEFAULT_BBOX, { data, error } = await sb.from(CONFIG.TTC_TABLE).select('*').gte('lat', b.s).lte('lat', b.n).gte('lon', b.w).lte('lon', b.e).gte('observed_at', new Date(Date.now() - 4 * 60e3).toISOString()).limit(1500); if (error) throw error;
     const now = performance.now(), seen = new Set();
@@ -1161,12 +1189,29 @@ function showEvent(e) {
 function speedLine(p) { const [ci, cj] = latLonToCell(S.grid, p), r = localSpeed(S.grid.r, S.grid.nx, S.grid.ny, ci, cj, 1), c = speedClass(r); return c ? `Traffic here: ${c.label.toLowerCase()} (about ${Math.round(r * FREE_FLOW_KMH)} km/h now, usually around ${FREE_FLOW_KMH} km/h)` : 'No traffic reading right here.'; }
 function tripLine(p) { const t = timesTo(p); return distM(S.origin.lat, S.origin.lon, p.lat, p.lon) < 80 ? 'This is where you start from.' : `${fmtMin(t.now)} from ${S.originName} right now · ${delayText(t.now, t.normal)}`; }
 function goTo(p, name) { S.stops = [{ lat: p.lat, lon: p.lon, name }]; S.pin = null; cardClose = null; closeCard(); setTab('routes'); recompute(); }
+
+// ---------- real road routes (OSRM, no key): driving + walking ----------
+const ROAD = { key: '', car: null, foot: null };
+async function fetchRoads(a, b, ll) {
+  const key = [a.lat, a.lon, b.lat, b.lon].map(x => (+x).toFixed(5)).join(); ROAD.key = key; ROAD.car = ROAD.foot = null;
+  const q = (srv, prof) => fetch(`https://routing.openstreetmap.de/routed-${srv}/route/v1/${prof}/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson`).then(r => r.json()).then(j => j.routes && j.routes[0]).catch(() => null);
+  const [c, f] = await Promise.all([q('car', 'driving'), q('foot', 'foot')]);
+  if (ROAD.key !== key) return; ROAD.car = c; ROAD.foot = f; ROAD.ll = ll;
+  const t = ROUTE || timesTo(ll), slow = t && t.normal > 0 ? Math.max(1, t.now / t.normal) : 1;
+  const km = m => (m / 1000).toFixed(1) + ' km';
+  const lines = [];
+  if (c) lines.push(`Drive: about ${fmtMin(c.duration / 60 * slow)} · ${km(c.distance)}` + (slow > 1.05 ? ` (traffic adds ${fmtMin(c.duration / 60 * (slow - 1))})` : ''));
+  if (f) lines.push(`Walk: about ${fmtMin(f.distance / 80)} · ${km(f.distance)}`);
+  if (!lines.length) return;
+  openCard('To ' + nearName(ll), [...lines, speedLine(ll)], [{ label: 'Save place', fn: () => editPlace(ll) }], () => { S.stops = []; ROAD.car = ROAD.foot = null; ROAD.key = ''; recompute(); });
+}
 function showPin(ll) {
   if (S.originMode === 'pin' && !S.pinSet) { const bb = F.bbox; S.pinStart = { lon: clamp(bb.w + (ctl.target.x / F.Wm + 0.5) * (bb.e - bb.w), bb.w, bb.e), lat: clamp(bb.s + (ctl.target.y / F.Hm + 0.5) * (bb.n - bb.s), bb.s, bb.n) }; }
   // always a two-point trip: a new tap moves the one destination pin and replaces the route and the time
   cardClose = null; const name = nearName(ll); S.pin = null; S.stops = [{ lat: ll.lat, lon: ll.lon, name }]; recompute(); const t = ROUTE ? ROUTE : timesTo(ll);
   openCard((t.now < 1 ? 'Under 1 min' : 'About ' + fmtMin(t.now)) + ' from ' + S.originName, [name + ' · ' + delayText(t.now, t.normal), speedLine(ll)],
     [{ label: 'Save place', fn: () => editPlace(ll) }], () => { S.stops = []; recompute(); });
+  fetchRoads(S.origin, ll, ll);
 }
 function showPlace(pl) {
   openCard(pl.name, [tripLine(pl), speedLine(pl)], [{ label: 'Directions', pri: true, fn: () => goTo(pl, pl.name) }, { label: 'Start here', fn: () => { S.originMode = pl.id; closeCard(); recompute(); } },
