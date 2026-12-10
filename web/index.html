@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b0e14">
+<link rel="icon" href="data:,">
 <title>Toronto traffic as spacetime curvature</title>
 <style>
 :root{--bg:#0b0e14;--panel:rgba(14,18,27,.9);--fg:#e6e9ef;--mut:#8f98ab;--acc:#ffb347;--line:#283043}
@@ -53,6 +54,8 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
 #info.open{display:block}
 #info h4{margin:0 0 3px;font-size:13px;color:var(--acc)}
 #info .mut{color:var(--mut);font-size:12px}
+#layers,#settings,#info{z-index:5}
+#layersBtn{z-index:6}
 #infoX{position:absolute;top:4px;right:4px;width:44px;flex:none}
 </style>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
@@ -95,8 +98,13 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-// ---- CONFIG: fill these to enable live mode (or pass ?supabase_url=...&anon_key=...) ----
-const CONFIG = { SUPABASE_URL: '', SUPABASE_ANON_KEY: '', TABLE: 'traffic_grid', TILES: 'osm' };
+// ---- CONFIG: live mode is on by default with these (override with ?supabase_url=...&anon_key=..., or ?mode=sim) ----
+// The publishable key is meant for browsers (read-only via RLS); never put the sb_secret_ key here.
+const CONFIG = { SUPABASE_URL: 'https://yrwtfiswbqcgiwcpvbbn.supabase.co', SUPABASE_ANON_KEY: 'sb_publishable_B4KXvxPBPcuwnzyMgiPxJw_GVZRAKze',
+  TABLE: 'traffic_grid', EVENTS_TABLE: 'traffic_events', TILES: 'osm',
+  WX_URL: 'https://api.weather.gc.ca/collections/citypageweather-realtime/items?f=json', WX_ID: 'on-143',
+  GBFS: 'https://toronto.publicbikesystem.net/customer/gbfs/v2/en/',
+  ON511_KEY: '' }; // Ontario 511 answers "Invalid Key" without one (checked 2026-12-10); see load511() stub
 // Raster basemaps (CORS-enabled, warping allowed). CARTO now answers "API KEY REQUIRED" without a key, so OSM is the default;
 // ?tiles=carto&carto_key=... or ?tiles=esri switch provider. Never Google tiles (their terms forbid warping).
 const TILE_SOURCES = {
@@ -331,6 +339,111 @@ function areaPass(S, k, floor) {
   }
 }
 function countInverted(S, P = S.P) { let c = 0; for (let t = 0; t < S.ta.length; t++) if (triArea(P, S.ta[t], S.tb[t], S.tc[t]) <= 0) c++; return c; }
+// ---- live layers: pure helpers (feeds, events, bikes, weather) ----
+const N_WALL = 1000; // refractive index put on closure cells for geodesics only (K and the sheet ignore it)
+function sourceFamily(src) { const s = String(src || '').toLowerCase(); return s.startsWith('esri') ? 'esri' : s.startsWith('tomtom') ? 'tomtom' : s; }
+// rows sorted by time; latest row per family at or before t (ms), within maxAge of t
+function rowsAt(hist, t, feed, maxAge = 60 * 60e3) {
+  const fams = feed === 'blend' ? ['tomtom', 'esri'] : [feed], out = [];
+  for (const f of fams) {
+    let best = null;
+    for (const h of hist) { const ht = Date.parse(h.sampled_at); if (sourceFamily(h.source) === f && ht <= t && (!best || ht >= Date.parse(best.sampled_at))) best = h; }
+    if (best && t - Date.parse(best.sampled_at) <= maxAge) out.push(best);
+  }
+  return out;
+}
+const isNum = v => v !== null && v !== undefined && v !== '' && Number.isFinite(+v);
+// cell-wise mean where both have data, else whichever exists
+function blendR(a, b) { return a.map((v, k) => { const w = b[k]; return isNum(v) && isNum(w) ? (+v + +w) / 2 : isNum(v) ? +v : isNum(w) ? +w : null; }); }
+function sameGrid(a, b) { return a.nx === b.nx && a.ny === b.ny && ['s', 'w', 'n', 'e'].every(k => Math.abs(a.bbox[k] - b.bbox[k]) < 1e-6); }
+function combineGrids(gs) {
+  if (gs.length < 2) return gs[0] ? { ...gs[0], parts: [sourceFamily(gs[0].source)] } : null;
+  const [a, b] = gs, newer = Date.parse(a.sampledAt) >= Date.parse(b.sampledAt) ? a : b;
+  if (!sameGrid(a, b)) return { ...newer, parts: [sourceFamily(newer.source)] };
+  return { ...a, r: blendR(a.r, b.r), sampledAt: newer.sampledAt, source: 'blend', parts: gs.map(g => sourceFamily(g.source)) };
+}
+// GeoJSON (object or string) -> { pts: [[lon,lat]], lines: [[[lon,lat],...]] }
+function parseGeom(g) {
+  if (typeof g === 'string') { try { g = JSON.parse(g); } catch { return { pts: [], lines: [] }; } }
+  const out = { pts: [], lines: [] }, ok = c => Array.isArray(c) && c.length >= 2 && Number.isFinite(+c[0]) && Number.isFinite(+c[1]), P = c => [+c[0], +c[1]];
+  const walk = g => {
+    if (!g || typeof g !== 'object') return;
+    if (g.type === 'Feature') return walk(g.geometry);
+    if (g.type === 'GeometryCollection') return (g.geometries || []).forEach(walk);
+    const c = g.coordinates;
+    if (g.type === 'Point' && ok(c)) out.pts.push(P(c));
+    else if (g.type === 'MultiPoint' && Array.isArray(c)) c.filter(ok).forEach(q => out.pts.push(P(q)));
+    else if (g.type === 'LineString' && Array.isArray(c)) { const l = c.filter(ok).map(P); if (l.length > 1) out.lines.push(l); else if (l.length) out.pts.push(l[0]); }
+    else if (g.type === 'MultiLineString' && Array.isArray(c)) c.forEach(ls => walk({ type: 'LineString', coordinates: ls }));
+  };
+  walk(g); return out;
+}
+// events still in force: started (or no start), not ended, and present in the newest fetch of their source
+function activeEvents(rows, now = Date.now(), stale = 60 * 60e3) {
+  if (!Array.isArray(rows)) return [];
+  const T = v => v ? Date.parse(v) : NaN, newest = {};
+  for (const e of rows) { const f = T(e.fetched_at), s = e.source || ''; if (Number.isFinite(f) && !(newest[s] >= f)) newest[s] = f; }
+  return rows.filter(e => {
+    const st = T(e.starts_at), en = T(e.ends_at), f = T(e.fetched_at), nw = newest[e.source || ''];
+    return !(st > now) && !(en <= now) && !(Number.isFinite(f) && Number.isFinite(nw) && f < nw - stale);
+  });
+}
+// 4-connected ("supercover") raster of lon/lat polylines onto grid cell indices, so no 8- or 16-neighbour step slips through
+function rasterizeLines(lines, nx, ny, b) {
+  const set = new Set(), add = (i, j) => { if (i >= 0 && j >= 0 && i < nx && j < ny) set.add(j * nx + i); };
+  const cx = lon => (lon - b.w) / (b.e - b.w) * nx, cy = lat => (lat - b.s) / (b.n - b.s) * ny;
+  for (const l of lines) for (let k = 0; k + 1 < l.length; k++) {
+    const x0 = cx(l[k][0]), y0 = cy(l[k][1]), x1 = cx(l[k + 1][0]), y1 = cy(l[k + 1][1]);
+    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 8));
+    let pi = Math.floor(x0), pj = Math.floor(y0); add(pi, pj);
+    for (let s = 1; s <= steps; s++) {
+      const i = Math.floor(x0 + (x1 - x0) * s / steps), j = Math.floor(y0 + (y1 - y0) * s / steps);
+      if (i !== pi && j !== pj) add(i, pj); // bridge the diagonal step
+      add(i, j); pi = i; pj = j;
+    }
+  }
+  return set;
+}
+function applyWalls(n, walls, nWall = N_WALL) { if (!walls || !walls.size) return n; const o = Float64Array.from(n); for (const k of walls) o[k] = Math.max(o[k], nWall); return o; }
+// wall cells get the travel time of their cheapest open neighbour, so the time map does not explode on them
+function patchWallDist(dist, walls, nx, ny) {
+  if (!walls || !walls.size) return dist;
+  const d = Float64Array.from(dist), fixed = new Uint8Array(nx * ny).fill(1); for (const k of walls) fixed[k] = 0;
+  for (let pass = 0; pass < 12; pass++) {
+    const upd = [];
+    for (const k of walls) {
+      if (fixed[k]) continue; const i = k % nx, j = (k - i) / nx; let m = Infinity;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if ((a || b) && ii >= 0 && jj >= 0 && ii < nx && jj < ny && fixed[jj * nx + ii]) m = Math.min(m, d[jj * nx + ii]); }
+      if (m < Infinity) upd.push(k, Math.min(m, dist[k]));
+    }
+    if (!upd.length) break;
+    for (let q = 0; q < upd.length; q += 2) { d[upd[q]] = upd[q + 1]; fixed[upd[q]] = 1; }
+  }
+  return d;
+}
+// GBFS join, inside bbox, installed stations only
+function bikeStations(info, status, b) {
+  const st = new Map(((status && status.data && status.data.stations) || []).map(s => [String(s.station_id), s]));
+  return ((info && info.data && info.data.stations) || []).filter(s => s.lat >= b.s && s.lat <= b.n && s.lon >= b.w && s.lon <= b.e).map(s => {
+    const x = st.get(String(s.station_id)) || {}, types = x.num_bikes_available_types || {};
+    return { id: String(s.station_id), name: s.name, lat: +s.lat, lon: +s.lon, cap: s.capacity, bikes: +x.num_bikes_available || 0, ebikes: +types.ebike || 0,
+      docks: +x.num_docks_available || 0, open: x.is_installed !== false && x.is_renting !== false && x.is_renting !== 0 && x.status !== 'END_OF_LIFE' };
+  });
+}
+// colour/size for a station: red 0, amber 1-4, green 5+; radius grows with sqrt(bikes)
+function bikeStyle(bikes, open = true) {
+  const r = 1.6 + Math.min(Math.sqrt(Math.max(bikes, 0)), 6) * 0.75;
+  return { r, color: !open ? 0x6b7280 : bikes <= 0 ? 0xe11d48 : bikes < 5 ? 0xf59e0b : 0x22c55e };
+}
+// Environment Canada citypageweather properties -> chip fields
+function wxSummary(p, now = Date.now()) {
+  const en = v => v && typeof v === 'object' && 'en' in v ? v.en : v, c = (p && p.currentConditions) || {};
+  const val = o => o ? en(o.value) : undefined, temp = val(c.temperature), ws = val(c.wind && c.wind.speed), wd = val(c.wind && c.wind.direction), gust = val(c.wind && c.wind.gust);
+  const warns = (Array.isArray(p && p.warnings) ? p.warnings : []).filter(w => !(Date.parse(en(w.expiryTime)) <= now) && en(w.type) !== 'ended')
+    .map(w => ({ text: en(w.description), type: en(w.type), url: en(w.url) })).filter(w => w.text);
+  return { name: p && p.name ? en(p.name) : '', temp: isNum(temp) ? +temp : null, cond: en(c.condition) || '', wind: isNum(ws) ? `${wd || ''} ${ws} km/h`.trim() + (isNum(gust) ? ` gust ${gust}` : '') : (en(ws) || ''),
+    at: en(c.timestamp) || '', warnings: warns };
+}
 // PHYSICS-END
 
 // ---------- state ----------
@@ -339,7 +452,8 @@ const qs = new URLSearchParams(location.search);
 const SB_URL = qs.get('supabase_url') || CONFIG.SUPABASE_URL, SB_KEY = qs.get('anon_key') || CONFIG.SUPABASE_ANON_KEY;
 const hasLive = !!(SB_URL && SB_KEY);
 const S = { view: 'map', warp: 'elastic', tap: 'dest', sigma: 1, alpha: 1, depth: 1, hour: 8.25, playing: false,
-  showK: true, showCong: true, showGeo: true, source: hasLive && qs.get('mode') !== 'sim' ? 'live' : 'sim', follow: true,
+  showK: true, showCong: true, showGeo: true, showEv: qs.get('events') !== '0', wallsOn: qs.get('walls') !== '0', showBike: qs.get('bikes') !== '0', showWx: true,
+  feed: ['tomtom', 'esri', 'blend'].includes(qs.get('feed')) ? qs.get('feed') : 'blend', source: hasLive && qs.get('mode') !== 'sim' ? 'live' : 'sim', follow: true,
   origin: { lat: 43.6709, lon: -79.3857 }, dest: { lat: 43.6453, lon: -79.3806 }, grid: null };
 let F = null;            // physics field
 let MAP = null;          // map mesh + sheet
@@ -356,10 +470,11 @@ function compute() {
   const warm = F && F.nx === nx && F.ny === ny ? F.filled : null;
   const filled = fillUnknown(n0, known, nx, ny, warm ? 80 : 400, warm);
   const n = gaussSmooth(filled, nx, ny, S.sigma), K = curvature(n, nx, ny, dx, dy);
+  const walls = S.showEv && S.wallsOn ? wallCells(g) : null, nG = applyWalls(n, walls); // closures: walls for geodesics only
   let sn = 0, kmax = -Infinity; for (let k = 0; k < n.length; k++) { sn += n[k]; kmax = Math.max(kmax, K[k]); }
   const absK = Array.from(K, Math.abs).sort((a, b) => a - b), kScale = absK[Math.floor(absK.length * 0.97)] || 1e-12;
   const [oi, oj] = latLonToCell(g, S.origin), src = Math.round(oj) * nx + Math.round(oi);
-  const dj = dijkstra(n, nx, ny, dx, dy, src);
+  const dj = dijkstra(nG, nx, ny, dx, dy, src); dj.dist = patchWallDist(dj.dist, walls, nx, ny);
   const targets = boundaryTargets(nx, ny, 24), paths = targets.map(t => pathTo(dj.prev, t));
   let trip = null;
   if (S.dest) {
@@ -369,7 +484,7 @@ function compute() {
       straight: straightCost(n, nx, ny, dx, dy, oc[0], oc[1], tc[0], tc[1]) / M_PER_MIN,
       free: Math.hypot((tc[0] - oc[0]) * dx, (tc[1] - oc[1]) * dy) / M_PER_MIN };
   }
-  F = { nx, ny, bbox, dx, dy, Wm: dx * nx, Hm: dy * ny, n, K, filled, known, kScale, meanN: sn / n.length, maxK: kmax, src, dist: dj.dist, targets, paths, trip };
+  F = { nx, ny, bbox, dx, dy, Wm: dx * nx, Hm: dy * ny, n, K, filled, known, kScale, meanN: sn / n.length, maxK: kmax, src, walls, dist: dj.dist, targets, paths, trip };
 }
 function divColor(t) {
   const st = [[-1, .13, .40, .67], [-.5, .40, .66, .81], [0, .97, .97, .97], [.5, .94, .54, .38], [1, .70, .09, .17]];
@@ -549,6 +664,7 @@ function stepMap() {
   const s = 9 / mapCam.zoom * (F.Hm / 6000) * (800 / Math.max(innerHeight, 400));
   const o = warpXY(...restOf(S.origin)); mapO.position.set(o[0], o[1], 2); mapO.scale.setScalar(s * 6);
   mapD.visible = !!S.dest; if (S.dest) { const d = warpXY(...restOf(S.dest)); mapD.position.set(d[0], d[1], 2); mapD.scale.setScalar(s * 6); }
+  drawMapLayers(s);
 }
 let mapView = { h: 1 };
 function resizeMapCam() {
@@ -629,6 +745,7 @@ function update3D() {
   lines3.trip.visible = !!F.trip; if (F.trip) fill3(lines3.trip, [F.trip.path.map(cc)], false);
   o3.position.set(...to3(...O, 0.1));
   d3.visible = !!F.trip; if (F.trip) d3.position.set(...to3(...cc(F.trip.cell), 0.1));
+  draw3DLayers();
 }
 
 // ---------- 2D GEODESICS (top-down) ----------
@@ -660,15 +777,205 @@ function draw2D() {
     const q = pts[1], [ci, cj] = latLonToCell(S.grid, { lat: q[0], lon: q[1] }); g2.fillText(name, rx + (ci + 0.5) / F.nx * rw + 4, ry + (1 - (cj + 0.5) / F.ny) * rh - 4);
   }
   const ring = (p, c) => { g2.fillStyle = c; g2.beginPath(); g2.arc(p[0], p[1], 7, 0, 7); g2.fill(); g2.strokeStyle = '#fff'; g2.lineWidth = 2; g2.stroke(); };
+  draw2DLayers((lat, lon) => { const [ci, cj] = llCell(lat, lon); return [rx + (ci + 0.5) / F.nx * rw, ry + (1 - (cj + 0.5) / F.ny) * rh]; });
   ring(O, '#16a34a'); if (F.trip) ring(P(F.trip.cell), '#db2777');
 }
+
+// ---------- LIVE LAYERS: events (incidents, closures), Bike Share, weather ----------
+const EV = { rows: [], ok: null, err: '', ver: 0, wallKey: '', wallSet: null };
+const BK = { info: null, list: [], at: 0, err: '' };
+const WX = { d: null, err: '' };
+const inBox = (lat, lon, m = 0.002) => { const b = (S.grid && S.grid.bbox) || DEFAULT_BBOX; return lat >= b.s - m && lat <= b.n + m && lon >= b.w - m && lon <= b.e + m; };
+const llCell = (lat, lon) => { const b = F.bbox; return [(lon - b.w) / (b.e - b.w) * F.nx - 0.5, (lat - b.s) / (b.n - b.s) * F.ny - 0.5]; };
+const closures = () => S.showEv ? EV.rows.filter(e => e.kind === 'closure' && e.g.lines.length) : [];
+const incidents = () => S.showEv ? EV.rows.filter(e => e.g.pts.length && (e.kind !== 'closure' || !e.g.lines.length)) : [];
+function wallCells(g) {
+  const key = `${EV.ver}|${g.nx}|${g.ny}|${JSON.stringify(g.bbox)}`;
+  if (EV.wallKey !== key) { EV.wallKey = key; EV.wallSet = rasterizeLines(EV.rows.filter(e => e.kind === 'closure').flatMap(e => e.g.lines), g.nx, g.ny, g.bbox); }
+  return EV.wallSet;
+}
+// thick lines as triangle ribbons (WebGL ignores linewidth); plane 'xy' for the map, 'xz' for the 3D sheet
+const RMAX = 60000;
+function mkRibbon(color) {
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RMAX * 3), 3));
+  const o = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, depthTest: false, side: THREE.DoubleSide })); o.renderOrder = 4; o.frustumCulled = false; return o;
+}
+function fillRibbon(obj, polys, hw, xz = false) {
+  const arr = obj.geometry.attributes.position.array; let m = 0; const put = (x, y, z) => { arr[m++] = x; arr[m++] = y; arr[m++] = z; };
+  for (const pl of polys) for (let k = 0; k + 1 < pl.length && m + 18 <= RMAX * 3; k++) {
+    const a = pl[k], b = pl[k + 1], u = b[0] - a[0], v = xz ? b[2] - a[2] : b[1] - a[1], L = Math.hypot(u, v) || 1, px = -v / L * hw, py = u / L * hw;
+    const A1 = xz ? [a[0] + px, a[1], a[2] + py] : [a[0] + px, a[1] + py, a[2]], A2 = xz ? [a[0] - px, a[1], a[2] - py] : [a[0] - px, a[1] - py, a[2]];
+    const B1 = xz ? [b[0] + px, b[1], b[2] + py] : [b[0] + px, b[1] + py, b[2]], B2 = xz ? [b[0] - px, b[1], b[2] - py] : [b[0] - px, b[1] - py, b[2]];
+    put(...A1); put(...A2); put(...B1); put(...B1); put(...A2); put(...B2);
+  }
+  obj.geometry.setDrawRange(0, m / 3); obj.geometry.attributes.position.needsUpdate = true; obj.visible = m > 0;
+}
+const IMAX = 800, _m4 = new THREE.Matrix4(), _c = new THREE.Color();
+function mkInst(geom, color, order, n = IMAX) {
+  const o = new THREE.InstancedMesh(geom, new THREE.MeshBasicMaterial({ color, depthTest: false }), n); o.renderOrder = order; o.frustumCulled = false; o.count = 0; return o;
+}
+const circ = new THREE.CircleGeometry(1, 18);
+const mapL = { clo: mkRibbon(0xe0141e), incO: mkInst(circ, 0xffffff, 6), incI: mkInst(circ, 0xff6a00, 7), bkO: mkInst(circ, 0x111111, 4), bkI: mkInst(circ, 0xffffff, 5) };
+Object.values(mapL).forEach(o => mapScene.add(o));
+const sph = new THREE.SphereGeometry(1, 12, 8);
+const l3 = { clo: mkRibbon(0xff2a2a), inc: mkInst(sph, 0xff6a00, 7), bk: mkInst(sph, 0xffffff, 5) };
+Object.values(l3).forEach(o => scene3.add(o));
+// densify lon/lat polylines in rest metres so they bend with the warp
+function restPolys(lines, step = 60) {
+  return lines.map(l => { const out = []; for (let k = 0; k < l.length; k++) {
+    const p = restOf({ lon: l[k][0], lat: l[k][1] }); if (k) { const q = out[out.length - 1], n = Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / step); for (let t = 1; t < n; t++) out.push([q[0] + (p[0] - q[0]) * t / n, q[1] + (p[1] - q[1]) * t / n]); }
+    out.push(p); } return out; });
+}
+function drawMapLayers(s) {
+  const cl = closures();
+  fillRibbon(mapL.clo, restPolys(cl.flatMap(e => e.g.lines)).map(pl => pl.map(p => [...warpXY(p[0], p[1]), 1.5])), s * 2.4);
+  const inc = incidents().flatMap(e => e.g.pts); let c = 0;
+  for (const p of inc) { if (c >= IMAX) break; const [x, y] = warpXY(...restOf({ lon: p[0], lat: p[1] }));
+    mapL.incO.setMatrixAt(c, _m4.makeScale(s * 4.2, s * 4.2, 1).setPosition(x, y, 2)); mapL.incI.setMatrixAt(c, _m4.makeScale(s * 3, s * 3, 1).setPosition(x, y, 2)); c++; }
+  mapL.incO.count = mapL.incI.count = c; mapL.incO.instanceMatrix.needsUpdate = mapL.incI.instanceMatrix.needsUpdate = true;
+  let b = 0;
+  if (S.showBike) for (const st of BK.list) { if (b >= IMAX) break; const sty = bikeStyle(st.bikes, st.open), [x, y] = warpXY(...restOf(st));
+    mapL.bkO.setMatrixAt(b, _m4.makeScale(s * (sty.r + 0.9), s * (sty.r + 0.9), 1).setPosition(x, y, 1.8)); mapL.bkI.setMatrixAt(b, _m4.makeScale(s * sty.r, s * sty.r, 1).setPosition(x, y, 1.8));
+    mapL.bkI.setColorAt(b, _c.setHex(sty.color)); b++; }
+  mapL.bkO.count = mapL.bkI.count = b; mapL.bkO.instanceMatrix.needsUpdate = mapL.bkI.instanceMatrix.needsUpdate = true; if (mapL.bkI.instanceColor) mapL.bkI.instanceColor.needsUpdate = true;
+}
+function draw3DLayers() {
+  if (!SHEET3) return;
+  const at = (lat, lon, lift) => to3(...llCell(lat, lon), lift);
+  const polys = closures().flatMap(e => e.g.lines).map(l => { const out = []; for (let k = 0; k < l.length; k++) {
+    if (k) { const q = l[k - 1], n = Math.max(1, Math.ceil(Math.hypot(...llCell(l[k][1], l[k][0]).map((v, i) => v - llCell(q[1], q[0])[i])) * 3)); for (let t = 1; t < n; t++) out.push(at(q[1] + (l[k][1] - q[1]) * t / n, q[0] + (l[k][0] - q[0]) * t / n, 0.06)); }
+    out.push(at(l[k][1], l[k][0], 0.06)); } return out; });
+  fillRibbon(l3.clo, polys, 0.05, true);
+  let c = 0; for (const p of incidents().flatMap(e => e.g.pts)) { if (c >= IMAX) break; const [x, y, z] = at(p[1], p[0], 0.1); l3.inc.setMatrixAt(c++, _m4.makeScale(0.05, 0.05, 0.05).setPosition(x, y, z)); }
+  l3.inc.count = c; l3.inc.instanceMatrix.needsUpdate = true;
+  let b = 0; if (S.showBike) for (const st of BK.list) { if (b >= IMAX) break; const sty = bikeStyle(st.bikes, st.open), r = 0.012 * sty.r, [x, y, z] = at(st.lat, st.lon, r);
+    l3.bk.setMatrixAt(b, _m4.makeScale(r, r, r).setPosition(x, y, z)); l3.bk.setColorAt(b, _c.setHex(sty.color)); b++; }
+  l3.bk.count = b; l3.bk.instanceMatrix.needsUpdate = true; if (l3.bk.instanceColor) l3.bk.instanceColor.needsUpdate = true;
+}
+function draw2DLayers(P) {
+  const hex = c => '#' + c.toString(16).padStart(6, '0');
+  if (S.showBike) for (const st of BK.list) { const sty = bikeStyle(st.bikes, st.open), [x, y] = P(st.lat, st.lon); g2.fillStyle = hex(sty.color); g2.strokeStyle = '#111'; g2.lineWidth = 1; g2.beginPath(); g2.arc(x, y, sty.r * 1.1, 0, 7); g2.fill(); g2.stroke(); }
+  g2.strokeStyle = '#e0141e'; g2.lineWidth = 5; g2.lineCap = 'round';
+  for (const l of closures().flatMap(e => e.g.lines)) { g2.beginPath(); l.forEach((q, i) => { const [x, y] = P(q[1], q[0]); i ? g2.lineTo(x, y) : g2.moveTo(x, y); }); g2.stroke(); }
+  for (const p of incidents().flatMap(e => e.g.pts)) { const [x, y] = P(p[1], p[0]); g2.fillStyle = '#ff6a00'; g2.strokeStyle = '#fff'; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(x, y, 3.5, 0, 7); g2.fill(); g2.stroke(); }
+}
+// screen position of a lon/lat in the current view
+function screenOf(lat, lon) {
+  if (S.view === 'map') { const [x, y] = warpXY(...restOf({ lat, lon })), v = new THREE.Vector3(x, y, 0).project(mapCam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }
+  if (S.view === '3d') { if (!SHEET3) return null; const v = new THREE.Vector3(...to3(...llCell(lat, lon), 0.06)).project(cam3); return v.z > 1 ? null : [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }
+  if (!fit2) return null; const [ci, cj] = llCell(lat, lon); return [fit2.rx + (ci + 0.5) / F.nx * fit2.rw, fit2.ry + (1 - (cj + 0.5) / F.ny) * fit2.rh];
+}
+function pickFeature(sx, sy, tol = 22) {
+  if (!F) return null; let best = null, bd = tol;
+  const consider = (d, item) => { if (d < bd) { bd = d; best = item; } };
+  for (const e of closures()) for (const l of e.g.lines) { let prev = null; for (const q of l) { const p = screenOf(q[1], q[0]); if (p && prev) {
+    const vx = p[0] - prev[0], vy = p[1] - prev[1], t = clamp(((sx - prev[0]) * vx + (sy - prev[1]) * vy) / (vx * vx + vy * vy || 1), 0, 1);
+    consider(Math.hypot(sx - prev[0] - t * vx, sy - prev[1] - t * vy), { type: 'event', e }); } prev = p; } }
+  for (const e of incidents()) for (const q of e.g.pts) { const p = screenOf(q[1], q[0]); if (p) consider(Math.hypot(sx - p[0], sy - p[1]) - 4, { type: 'event', e }); }
+  if (S.showBike) for (const st of BK.list) { const p = screenOf(st.lat, st.lon); if (p) consider(Math.hypot(sx - p[0], sy - p[1]) + 3, { type: 'bike', st }); }
+  return best;
+}
+const fmtT = v => { const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null; };
+function showInfo(hit) {
+  const body = $('infoBody'); body.textContent = '';
+  const add = (tag, text, cls) => { const el = document.createElement(tag); el.textContent = text; if (cls) el.className = cls; body.appendChild(el); };
+  if (hit.type === 'event') {
+    const e = hit.e;
+    add('h4', `${e.kind === 'closure' ? 'Closure' : 'Incident'}${e.event_type ? ' · ' + e.event_type : ''}${e.severity != null && e.severity !== '' ? ' · severity ' + e.severity : ''}`);
+    add('div', e.description || '(no description)');
+    const st = fmtT(e.starts_at), en = fmtT(e.ends_at), up = fmtT(e.updated_at);
+    add('div', [st ? 'from ' + st : '', en ? 'until ' + en : 'no end time', up ? 'updated ' + up : '', e.source ? 'source ' + e.source : ''].filter(Boolean).join(' · '), 'mut');
+    if (e.kind === 'closure' && S.wallsOn) add('div', `Treated as a wall for geodesics (n = ${N_WALL} on its cells).`, 'mut');
+  } else {
+    const st = hit.st;
+    add('h4', 'Bike Share · ' + st.name);
+    add('div', `${st.bikes} bikes${st.ebikes ? ` (${st.ebikes} e-bikes)` : ''} · ${st.docks} free docks${st.cap ? ` · capacity ${st.cap}` : ''}${st.open ? '' : ' · not renting'}`);
+    add('div', 'station ' + st.id + (BK.at ? ' · status ' + new Date(BK.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''), 'mut');
+  }
+  $('info').classList.add('open'); placeFab();
+}
+const hideInfo = () => { $('info').classList.remove('open'); placeFab(); };
+// keep the layers button above whichever bottom panel is open
+function placeFab() {
+  let top = innerHeight - $('bar').offsetHeight;
+  for (const id of ['layers', 'settings', 'info']) if ($(id).classList.contains('open')) top = Math.min(top, $(id).getBoundingClientRect().top);
+  $('layersBtn').style.bottom = (innerHeight - top + 30 - ($('layers').classList.contains('open') || $('settings').classList.contains('open') || $('info').classList.contains('open') ? 22 : 0)) + 'px';
+}
+$('infoX').onclick = hideInfo;
+function layersChanged() { if (!F) return; recompute(); if (S.view === 'map' && MAP) stepMap(); }
+function updateLegend() {
+  const nc = closures().length, ni = incidents().length;
+  const evTxt = EV.ok === false ? `Events: table not available yet (${EV.err}).` : EV.ok === null ? 'Events: loading…' : `${ni} incidents, ${nc} closures in view.`;
+  $('lgd').innerHTML = `<div><i class="sw-inc"></i>incident · <i class="sw-clo"></i>closure — tap for details</div>
+    <div><b>Walls:</b> ${S.wallsOn ? 'on' : 'off'} — closure cells get n = ${N_WALL} for geodesics only (fan, trip, time map); curvature K and the sheet ignore them.</div>
+    <div><i class="sw-bk"></i>Bike Share: dot size = bikes; red 0, amber 1–4, green 5+, grey not renting. ${BK.err ? 'Error: ' + BK.err : BK.list.length + ' stations'}</div>
+    <div>${evTxt} Ontario 511: needs an API key (not wired).</div>`;
+  placeFab();
+}
+async function loadEvents() {
+  if (!sb) return;
+  try {
+    const { data, error } = await sb.from(CONFIG.EVENTS_TABLE).select('*').limit(3000);
+    if (error) throw error;
+    EV.rows = activeEvents(data, Date.now()).map(e => ({ ...e, kind: String(e.kind || '').toLowerCase(), g: parseGeom(e.geom) }))
+      .filter(e => e.g.pts.some(p => inBox(p[1], p[0])) || e.g.lines.some(l => l.some(p => inBox(p[1], p[0]))));
+    EV.ok = true; EV.err = '';
+  } catch (e) { EV.ok = false; EV.err = e.message || String(e); EV.rows = []; }
+  EV.ver++; updateLegend(); layersChanged();
+}
+let evChan = null;
+function startEvents() {
+  if (!sb || startEvents.on) return; startEvents.on = true;
+  loadEvents(); setInterval(loadEvents, 120e3);
+  try { evChan = sb.channel('traffic_events_changes').on('postgres_changes', { event: '*', schema: 'public', table: CONFIG.EVENTS_TABLE }, () => { clearTimeout(startEvents.t); startEvents.t = setTimeout(loadEvents, 1500); }).subscribe(); } catch { /* table may not exist yet */ }
+}
+// STUB: Ontario 511 (https://511on.ca/api/v2/get/event?format=json) returns 400 "Invalid Key" without a developer key (checked 2026-12-10).
+// Once CONFIG.ON511_KEY is set, fetch it here, map rows to { kind, description, starts_at, ends_at, geom } and merge into EV.rows. CORS unverified.
+async function load511() { if (!CONFIG.ON511_KEY) return; /* not implemented until a key exists */ }
+async function loadBikes() {
+  if (!S.showBike) return;
+  try {
+    if (!BK.info) { const r = await fetch(CONFIG.GBFS + 'station_information'); if (!r.ok) throw new Error('station_information ' + r.status); BK.info = await r.json(); }
+    const r = await fetch(CONFIG.GBFS + 'station_status'); if (!r.ok) throw new Error('station_status ' + r.status);
+    BK.list = bikeStations(BK.info, await r.json(), (S.grid && S.grid.bbox) || DEFAULT_BBOX); BK.at = Date.now(); BK.err = '';
+  } catch (e) { BK.err = e.message || String(e); }
+  updateLegend(); if (S.view === 'geo' && F) draw2D(); if (S.view === '3d' && F) update3D();
+}
+async function loadWx() {
+  try {
+    let j = await (await fetch(`${CONFIG.WX_URL}&identifier=${CONFIG.WX_ID}`)).json(), f = (j.features || []).find(f => f.properties && f.properties.name && f.properties.name.en === 'Toronto');
+    if (!f) { j = await (await fetch(CONFIG.WX_URL + '&limit=1000')).json(); f = (j.features || []).find(f => f.properties && f.properties.name && f.properties.name.en === 'Toronto' && /^on-/.test(f.properties.identifier)); }
+    if (!f) throw new Error('Toronto not found');
+    WX.d = wxSummary(f.properties); WX.err = '';
+  } catch (e) { WX.err = e.message || String(e); }
+  renderWx();
+}
+function renderWx() {
+  const el = $('wx'); el.style.display = S.showWx ? '' : 'none'; el.textContent = '';
+  if (WX.err) { el.textContent = 'Weather unavailable (' + WX.err + ')'; el.className = 'mut'; return; }
+  if (!WX.d) return; el.className = ''; const d = WX.d;
+  const main = document.createElement('span'); main.textContent = `${d.temp !== null ? d.temp.toFixed(1) + '°C' : '–'} ${d.cond}${d.wind ? ' · wind ' + d.wind : ''}`; el.appendChild(main);
+  for (const w of d.warnings) { const a = document.createElement('div'); a.className = 'warn'; a.textContent = '⚠ ' + w.text; el.appendChild(a); }
+}
+function setFeedButtons() {
+  const has = f => hist.some(h => sourceFamily(h.source) === f), live = S.source === 'live';
+  [['fTomtom', 'tomtom'], ['fEsri', 'esri'], ['fBlend', 'blend']].forEach(([id, f]) => { $(id).classList.toggle('on', S.feed === f); $(id).disabled = !live || (f !== 'blend' && !has(f)); });
+}
+async function setFeed(f) { S.feed = f; S.follow = true; setFeedButtons(); if (S.source !== 'live') return; syncSlider(); try { await loadAt(timeline().length - 1); } catch (e) { setNote('Feed load failed: ' + e.message); } }
+$('fTomtom').onclick = () => setFeed('tomtom'); $('fEsri').onclick = () => setFeed('esri'); $('fBlend').onclick = () => setFeed('blend');
+$('layersBtn').onclick = () => { $('layers').classList.toggle('open'); $('layersBtn').classList.toggle('on'); $('settings').classList.remove('open'); $('gear').classList.remove('on'); $('info').classList.remove('open'); updateLegend(); placeFab(); };
+const ltog = (id, key, fn) => { $(id).classList.toggle('on', S[key]); $(id).onclick = () => { S[key] = !S[key]; $(id).classList.toggle('on', S[key]); fn(); updateLegend(); }; };
+ltog('lEv', 'showEv', layersChanged); ltog('lWall', 'wallsOn', layersChanged); ltog('lBike', 'showBike', () => { if (S.showBike && !BK.list.length) loadBikes(); layersChanged(); }); ltog('lWx', 'showWx', renderWx);
 
 // ---------- readout ----------
 function updateReadout() {
   const live = S.source === 'live';
   $('badge').className = 'badge ' + (live ? 'live' : 'sim'); $('badge').textContent = live ? 'LIVE' : 'SIM';
-  $('ts').textContent = live ? (S.grid.sampledAt ? new Date(S.grid.sampledAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '') : 'sim ' + fmtH(S.hour);
-  $('stats').textContent = `mean n ${F.meanN.toFixed(2)} · max K ${(F.maxK * 1e6).toFixed(2)} km⁻² · ${S.view === 'map' ? (S.warp === 'time' ? 'time map' : 'elastic sheet') : S.view === '3d' ? 'rubber sheet' : 'geodesics'}`;
+  const FN = { tomtom: 'TomTom', esri: 'Esri' }, parts = (S.grid.parts || []).map(f => FN[f] || f);
+  const feedTxt = S.feed === 'blend' ? `Blend (${parts.join('+') || '–'})` : (FN[S.feed] || S.feed);
+  $('ts').textContent = live ? feedTxt + (S.grid.sampledAt ? ' · ' + new Date(S.grid.sampledAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '') : 'sim ' + fmtH(S.hour);
+  const nw = F.walls ? F.walls.size : 0, ev = S.showEv && EV.ok ? ` · ${incidents().length} inc · ${closures().length} closures${S.wallsOn && nw ? ' (walls)' : ''}` : '';
+  $('stats').textContent = `mean n ${F.meanN.toFixed(2)} · max K ${(F.maxK * 1e6).toFixed(2)} km⁻² · ${S.view === 'map' ? (S.warp === 'time' ? 'time map' : 'elastic') : S.view === '3d' ? 'rubber sheet' : 'geodesics'}${ev}`;
   const t = F.trip;
   $('trip').innerHTML = t ? `Origin → dest <b>${t.geo.toFixed(1)} min</b> <span class="mut">(straight line ${t.straight.toFixed(1)} · free flow ${t.free.toFixed(1)})</span>` : '<span class="mut">Tap to set a destination</span>';
   $('tlabel').textContent = live ? (S.follow ? 'live' : 'history') : fmtH(S.hour);
@@ -678,6 +985,8 @@ function updateReadout() {
 function setNote(s) { $('note').textContent = s; }
 function handleTap(sx, sy) {
   if (!F) return; let ll = null;
+  const hit = pickFeature(sx, sy); if (hit) { showInfo(hit); return; }
+  if ($('info').classList.contains('open')) { hideInfo(); return; }
   if (S.view === 'map') {
     const v = new THREE.Vector3(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1, 0).unproject(mapCam), r = unwarp(v.x, v.y);
     if (r) { const b = F.bbox; ll = { lon: b.w + (r[0] / F.Wm + 0.5) * (b.e - b.w), lat: b.s + (r[1] / F.Hm + 0.5) * (b.n - b.s) }; }
@@ -718,7 +1027,7 @@ $('warp').onclick = () => {
   $('tap').textContent = 'Tap: ' + (S.tap === 'origin' ? 'origin' : 'dest'); updateReadout(); lastScale = 0;
 };
 $('tap').onclick = () => { S.tap = S.tap === 'origin' ? 'dest' : 'origin'; $('tap').textContent = 'Tap: ' + (S.tap === 'origin' ? 'origin' : 'dest'); };
-$('gear').onclick = () => { $('settings').classList.toggle('open'); $('gear').classList.toggle('on'); };
+$('gear').onclick = () => { $('settings').classList.toggle('open'); $('gear').classList.toggle('on'); $('layers').classList.remove('open'); $('layersBtn').classList.remove('on'); placeFab(); };
 const bindRange = (id, key, fmt, fn) => $(id).addEventListener('input', e => { S[key] = +e.target.value; $(id + 'V').textContent = fmt(S[key]); fn(); });
 bindRange('sigma', 'sigma', v => v.toFixed(1), recompute);
 bindRange('alpha', 'alpha', v => v.toFixed(2), recompute);
@@ -727,46 +1036,63 @@ const tog = (id, key, fn) => $(id).onclick = () => { S[key] = !S[key]; $(id).cla
 tog('tK', 'showK', () => mapMat.uniforms.kOn.value = +S.showK); tog('tCong', 'showCong', () => mapMat.uniforms.congOn.value = +S.showCong);
 tog('tGeo', 'showGeo', () => { if (S.view === '3d') update3D(); if (S.view === 'geo') draw2D(); });
 $('play').onclick = () => {
-  if (S.source === 'live') { S.follow = true; if (hist.length) { $('time').value = hist.length - 1; loadHistory(hist.length - 1); } return; }
+  if (S.source === 'live') { S.follow = true; const n = timeline().length; if (n) { $('time').value = n - 1; loadAt(n - 1).catch(e => setNote('Load failed: ' + e.message)); } return; }
   S.playing = !S.playing; $('play').textContent = S.playing ? '❚❚' : '▶'; $('play').classList.toggle('on', S.playing);
 };
 let histTimer = 0;
 $('time').addEventListener('input', e => {
   if (S.source === 'sim') { S.hour = +e.target.value; S.playing = false; $('play').textContent = '▶'; $('play').classList.remove('on'); setSim(); }
-  else { const i = +e.target.value; S.follow = i >= hist.length - 1; clearTimeout(histTimer); histTimer = setTimeout(() => loadHistory(i), 200); updateReadout(); }
+  else { const i = +e.target.value; S.follow = i >= timeline().length - 1; clearTimeout(histTimer); histTimer = setTimeout(() => loadAt(i).catch(er => setNote('History fetch failed: ' + er.message)), 200); updateReadout(); }
 });
 $('srcSim').onclick = () => setSource('sim'); $('srcLive').onclick = () => setSource('live');
 $('srcLive').disabled = !hasLive;
 
 // ---------- data sources ----------
 function setSim() { S.grid = { nx: NX, ny: NY, bbox: DEFAULT_BBOX, r: simulateR(NX, NY, DEFAULT_BBOX, S.hour), sampledAt: null }; recompute(); }
-let sb = null, hist = [], channel = null;
+let sb = null, hist = [], channel = null; const rowCache = new Map();
+let sbP = null; // one client, even when several callers race
+function getSb() { if (!hasLive) return Promise.resolve(null); return sbP ||= import('https://esm.sh/@supabase/supabase-js@2').then(({ createClient }) => (sb = createClient(SB_URL, SB_KEY))); }
 function rowToGrid(row) {
   let r = row.r, bbox = row.bbox;
   if (typeof r === 'string') r = r.replace(/[{}]/g, '').split(',').map(s => (s === 'NULL' || s === 'NaN') ? null : +s);
   if (typeof bbox === 'string') bbox = JSON.parse(bbox);
   if (!Array.isArray(r) || r.length !== row.nx * row.ny) throw new Error(`row ${row.id}: r has ${r && r.length} values, expected ${row.nx * row.ny}`);
-  return { nx: row.nx, ny: row.ny, bbox: { s: +bbox.s, w: +bbox.w, n: +bbox.n, e: +bbox.e }, r: r.map(v => v === null || v === 'NaN' ? null : +v), sampledAt: row.sampled_at, id: row.id };
+  return { nx: row.nx, ny: row.ny, bbox: { s: +bbox.s, w: +bbox.w, n: +bbox.n, e: +bbox.e }, r: r.map(v => v === null || v === 'NaN' ? null : +v), sampledAt: row.sampled_at, id: row.id, source: row.source };
 }
-async function fetchRow(id) { const { data, error } = await sb.from(CONFIG.TABLE).select('*').eq('id', id).single(); if (error) throw error; return data; }
-async function loadHistory(i) {
-  const h = hist[i]; if (!h) return;
-  try { S.grid = rowToGrid(await fetchRow(h.id)); recompute(); } catch (e) { setNote('History fetch failed: ' + e.message); }
+async function fetchRow(id) {
+  if (rowCache.has(id)) return rowCache.get(id);
+  const { data, error } = await sb.from(CONFIG.TABLE).select('*').eq('id', id).single(); if (error) throw error;
+  rowCache.set(id, data); if (rowCache.size > 40) rowCache.delete(rowCache.keys().next().value); return data;
+}
+// slider timeline: rows of the chosen feed (blend: every row; each step blends the latest TomTom and Esri rows at that time)
+function timeline() { return S.feed === 'blend' ? hist : hist.filter(h => sourceFamily(h.source) === S.feed); }
+function syncSlider() { const el = $('time'), n = timeline().length; el.min = 0; el.max = Math.max(0, n - 1); el.step = 1; if (S.follow) el.value = el.max; }
+async function loadAt(i) {
+  const h = timeline()[i]; if (!h) { setNote(`No ${S.feed} rows yet`); return; }
+  const picks = rowsAt(hist, Date.parse(h.sampled_at), S.feed);
+  const grid = combineGrids((await Promise.all(picks.map(p => fetchRow(p.id)))).map(rowToGrid));
+  if (!grid) return; if (S.source !== 'live') return;
+  S.grid = grid; recompute();
+}
+async function refreshHist() {
+  const since = new Date(Date.now() - 24 * 3600e3).toISOString();
+  const hr = await sb.from(CONFIG.TABLE).select('id,source,sampled_at').gte('sampled_at', since).order('sampled_at', { ascending: true });
+  if (hr.error) throw hr.error; hist = hr.data || [];
+  if (!hist.length) { const { data, error } = await sb.from(CONFIG.TABLE).select('id,source,sampled_at').order('sampled_at', { ascending: false }).limit(10); if (error) throw error; hist = (data || []).reverse(); }
 }
 async function startLive() {
   setNote('Connecting to Supabase…');
-  if (!sb) { const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2'); sb = createClient(SB_URL, SB_KEY); }
-  const { data, error } = await sb.from(CONFIG.TABLE).select('*').order('sampled_at', { ascending: false }).limit(1);
-  if (error) throw error; if (!data.length) throw new Error('traffic_grid is empty');
-  S.grid = rowToGrid(data[0]); S.follow = true; recompute();
-  const since = new Date(Date.now() - 24 * 3600e3).toISOString();
-  const hr = await sb.from(CONFIG.TABLE).select('id,sampled_at').gte('sampled_at', since).order('sampled_at', { ascending: true });
-  hist = hr.data || []; const tl = $('time'); tl.min = 0; tl.max = Math.max(0, hist.length - 1); tl.step = 1; tl.value = tl.max;
+  await getSb(); await refreshHist();
+  if (!hist.length) throw new Error('traffic_grid is empty');
+  if (!timeline().length) S.feed = 'blend';
+  S.follow = true; setFeedButtons(); syncSlider(); await loadAt(timeline().length - 1);
   if (!channel) channel = sb.channel('traffic_grid_inserts').on('postgres_changes', { event: 'INSERT', schema: 'public', table: CONFIG.TABLE }, async pl => {
     try {
-      let row = pl.new; if (!row.r || !row.nx) row = await fetchRow(row.id);
-      hist.push({ id: row.id, sampled_at: row.sampled_at }); $('time').max = hist.length - 1;
-      if (S.follow && S.source === 'live') { $('time').value = hist.length - 1; S.grid = rowToGrid(row); recompute(); }
+      const row = pl.new; if (!row || !row.id) return;
+      if (!hist.some(h => h.id === row.id)) hist.push({ id: row.id, source: row.source, sampled_at: row.sampled_at });
+      if (row.r && row.nx) rowCache.set(row.id, row);
+      setFeedButtons(); syncSlider();
+      if (S.follow && S.source === 'live' && (S.feed === 'blend' || sourceFamily(row.source) === S.feed)) await loadAt(timeline().length - 1);
     } catch (e) { setNote('Realtime row failed: ' + e.message); }
   }).subscribe(st => setNote('Realtime: ' + st.toLowerCase()));
 }
@@ -775,6 +1101,7 @@ async function setSource(src) {
   S.playing = false; $('play').textContent = src === 'live' ? '●' : '▶'; $('play').classList.remove('on');
   if (src === 'sim') { const tl = $('time'); tl.min = 0; tl.max = 24; tl.step = 0.05; tl.value = S.hour; setNote(hasLive ? '' : 'Live mode: set SUPABASE_URL and SUPABASE_ANON_KEY in CONFIG or the URL.'); setSim(); return; }
   try { await startLive(); } catch (e) { setNote('Live failed (' + (e.message || e) + '); showing simulation.'); S.source = 'sim'; setSource('sim'); }
+  setFeedButtons();
 }
 
 // ---------- loop ----------
@@ -783,6 +1110,7 @@ function resize() {
   const k3 = Math.max(1, 0.8 / cam3.aspect); cam3.position.set(0, 8 * k3, 9 * k3);
   document.documentElement.style.setProperty('--barh', $('bar').offsetHeight + 'px');
   if (S.view === 'geo' && F) draw2D();
+  placeFab();
 }
 addEventListener('resize', resize);
 let last = performance.now(), lastSim = 0;
@@ -799,6 +1127,10 @@ function frame(now) {
 }
 resize(); setView('map');
 if (qs.get('hour')) { S.hour = +qs.get('hour'); $('time').value = S.hour; }
+setFeedButtons(); updateLegend();
+loadWx(); setInterval(loadWx, 10 * 60e3);
+loadBikes(); setInterval(loadBikes, 60e3);
+getSb().then(startEvents).catch(e => { EV.ok = false; EV.err = e.message; updateLegend(); });
 setSource(S.source).then(() => {
   resize(); requestAnimationFrame(frame);
   if (['3d', 'geo'].includes(qs.get('view'))) setView(qs.get('view'));
@@ -806,7 +1138,7 @@ setSource(S.source).then(() => {
   if (qs.get('play') === '1') $('play').onclick();
   if (qs.get('overlays') === '0') { $('tK').onclick(); $('tCong').onclick(); $('tGeo').onclick(); }
 });
-window.__tc = { S, get F() { return F; }, get MAP() { return MAP; } };
+window.__tc = { S, get F() { return F; }, get MAP() { return MAP; }, EV, BK, WX, get hist() { return hist; }, pickFeature, screenOf, showInfo };
 </script>
 </body>
 </html>

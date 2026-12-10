@@ -104,6 +104,13 @@ export default {
     const known = r.filter((v): v is number => v !== null);
     const mean_r = known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
 
+    // Skip partial samples: a failed tile or a near-empty grid would show up as fake free flow.
+    const okTiles = tiles.filter(Boolean).length;
+    if (okTiles < coords.length || known.length < 500)
+      return Response.json(
+        { skipped: true, tiles: coords.length, ok: okTiles, cells: known.length },
+        { status: 502 },
+      );
     const { error } = await ctx.supabaseAdmin
       .from("traffic_grid")
       .insert({ source: `tomtom-orbis-z${ZOOM}`, nx: NX, ny: NY, bbox: BBOX, r, mean_r });

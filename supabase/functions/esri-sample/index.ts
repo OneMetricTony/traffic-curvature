@@ -77,7 +77,8 @@ async function decodePng(buf: Uint8Array): Promise<Img> {
     p += 12 + len;
   }
   if (depth !== 8 || interlace) throw new Error(`unsupported PNG depth=${depth} il=${interlace}`);
-  const bpp = ctype === 6 ? 4 : ctype === 2 ? 3 : ctype === 3 ? 1 : ctype === 4 ? 2 : ctype === 0 ? 1 : 0;
+  const bpp =
+    ctype === 6 ? 4 : ctype === 2 ? 3 : ctype === 3 ? 1 : ctype === 4 ? 2 : ctype === 0 ? 1 : 0;
   if (!bpp) throw new Error(`unsupported PNG colour type ${ctype}`);
   const total = idat.reduce((a, b) => a + b.length, 0);
   const z = new Uint8Array(total);
@@ -203,7 +204,8 @@ async function sampleSpeeds(token: string, pal: [number, number][]) {
   const bytes = new Uint8Array(await r0.arrayBuffer());
   const tc = performance.now();
   const img = await decodePng(bytes);
-  if (img.w !== IMG_W || img.h !== H) throw new Error(`image size ${img.w}x${img.h} != ${IMG_W}x${H}`);
+  if (img.w !== IMG_W || img.h !== H)
+    throw new Error(`image size ${img.w}x${img.h} != ${IMG_W}x${H}`);
 
   // column -> grid i, row -> grid j (rows are top = north)
   const dLon = (BBOX.e - BBOX.w) / NX,
@@ -320,7 +322,8 @@ const pick = (a: Record<string, unknown>, ...names: string[]) => {
   }
   return null;
 };
-const ts = (v: unknown) => (typeof v === "number" ? new Date(v).toISOString() : v ? String(v) : null);
+const ts = (v: unknown) =>
+  typeof v === "number" ? new Date(v).toISOString() : v ? String(v) : null;
 
 function toGeoJSON(g?: Record<string, unknown>) {
   if (!g) return null;
@@ -339,10 +342,17 @@ function toRow(f: Feat, kind: "incident" | "closure") {
     ext_id: `${kind}:${id}`,
     kind,
     severity: pick(a, "severity", "severitydesc", "severity_desc")?.toString() ?? null,
-    event_type: pick(a, "incidenttype", "incident_type", "eventtype", "type", "category")?.toString() ?? null,
+    event_type:
+      pick(a, "incidenttype", "incident_type", "eventtype", "type", "category")?.toString() ?? null,
     description:
-      pick(a, "description", "fulldescription", "full_description", "shortdescription", "message")?.toString() ??
-      null,
+      pick(
+        a,
+        "description",
+        "fulldescription",
+        "full_description",
+        "shortdescription",
+        "message",
+      )?.toString() ?? null,
     starts_at: ts(pick(a, "start_utctime", "starttime", "start_time")),
     ends_at: ts(pick(a, "end_utctime", "endtime", "end_time")),
     updated_at: ts(pick(a, "lastupdated_utctime", "lastupdated", "last_updated")),
@@ -365,17 +375,32 @@ export default {
       out.palette = pal.length;
       if (debug) out.legend = legend;
 
-      const [speeds, inc, clo] = await Promise.all([
+      const runStart = new Date().toISOString();
+      const [sp, incR, cloR] = await Promise.allSettled([
         sampleSpeeds(token, pal),
         queryAll(token, 4),
         queryAll(token, 51),
       ]);
+      if (sp.status === "rejected") throw sp.reason;
+      const speeds = sp.value;
+      const empty = { feats: [] as Feat[], pages: 0 };
+      const inc = incR.status === "fulfilled" ? incR.value : empty;
+      const clo = cloR.status === "fulfilled" ? cloR.value : empty;
+      const eventsOk = incR.status === "fulfilled" && cloR.status === "fulfilled";
+      if (!eventsOk)
+        out.events_error = String(
+          incR.status === "rejected" ? incR.reason : (cloR as PromiseRejectedResult).reason,
+        );
       const known = speeds.grid.filter((v): v is number => v !== null);
       const mean_r = known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
-      const { error } = await ctx.supabaseAdmin
-        .from("traffic_grid")
-        .insert({ source: "esri", nx: NX, ny: NY, bbox: BBOX, r: speeds.grid, mean_r });
-      if (error) throw new Error(`grid insert: ${error.message}`);
+      // A blank or failed export would insert an all-null grid; skip it.
+      if (known.length < 500) out.grid_skipped = known.length;
+      else {
+        const { error } = await ctx.supabaseAdmin
+          .from("traffic_grid")
+          .insert({ source: "esri", nx: NX, ny: NY, bbox: BBOX, r: speeds.grid, mean_r });
+        if (error) throw new Error(`grid insert: ${error.message}`);
+      }
       Object.assign(out, {
         size: speeds.size,
         decode_ms: speeds.decode_ms,
@@ -396,6 +421,15 @@ export default {
           .from("traffic_events")
           .upsert(uniq, { onConflict: "source,ext_id" });
         if (e2) throw new Error(`events upsert: ${e2.message}`);
+      }
+      // Events Esri no longer lists have cleared: drop them, but only after a complete fetch.
+      if (eventsOk) {
+        const { error: e3 } = await ctx.supabaseAdmin
+          .from("traffic_events")
+          .delete()
+          .eq("source", "esri")
+          .lt("fetched_at", runStart);
+        if (e3) out.prune_error = e3.message;
       }
       Object.assign(out, {
         incidents: inc.feats.length,
