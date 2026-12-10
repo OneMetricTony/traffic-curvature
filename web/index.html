@@ -231,7 +231,7 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
         <div id="rStops"></div>
         <div class="hint" id="rHint">Tap the map to choose where you're going, or pick a saved place.</div>
         <div class="pills" id="rQuick"></div>
-        <div class="field"><input id="rPaste" type="text" inputmode="url" autocomplete="off" placeholder="Or paste a Google Maps link"><button class="pill pri" id="rPasteGo">Add</button></div>
+        <div class="field" hidden><input id="rPaste" type="text" inputmode="url" autocomplete="off" placeholder="Or paste a Google Maps link"><button class="pill pri" id="rPasteGo">Add</button></div>
         <div class="hint" id="rMsg"></div>
         <div class="pills"><button class="pill" id="rBest">Put stops in the best order</button><button class="pill danger" id="rClear">Clear route</button></div>
         <div class="hint">Times are rough estimates from live road speeds. Closed roads are avoided.</div>
@@ -240,11 +240,11 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
       <div class="pane" data-tab="places">
         <div id="pList"></div>
         <h3>Add a place</h3>
-        <div class="pills"><button class="pill" id="aHere">Use where I am</button><button class="pill" id="aFile">Import from Google Maps</button></div>
+        <div class="pills"><button class="pill" id="aHere">Use where I am</button><button class="pill" id="aFile" hidden>Import</button></div>
         <input id="aFileIn" type="file" accept=".json,application/json" hidden>
-        <div class="field"><input id="aPaste" type="text" inputmode="url" autocomplete="off" placeholder="Paste a Google Maps link"><button class="pill pri" id="aPasteGo">Add</button></div>
+        <div class="field" hidden><input id="aPaste" type="text" inputmode="url" autocomplete="off" placeholder="Paste a Google Maps link"><button class="pill pri" id="aPasteGo">Add</button></div>
         <div class="hint" id="aMsg"></div>
-        <div class="hint">Tip: press and hold anywhere on the map to save that spot. To import many at once, export "Saved" from Google Takeout and pick the file "Saved Places.json".</div>
+        <div class="hint">Tip: press and hold anywhere on the map to save that spot.</div>
       </div>
     </div>
   </div>
