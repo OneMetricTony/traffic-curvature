@@ -1084,12 +1084,12 @@ function drawOverlay(now) {
     if (top && free(top[0], top[1] - 9, 50, 16)) text(top[0], top[1] - 9, ring.m + ' min', dark ? '#b9c6ff' : '#3f51d1', '700 12px system-ui,sans-serif');
   }
   // route: thick blue with a white edge
-  if (ROAD.foot) { const pts = ROAD.foot.geometry.coordinates.map(c => LL(c[1], c[0])); g2.setLineDash([2, 9]); line(pts, 6, dark ? '#c9f2d0' : '#2E7D32'); g2.setLineDash([]); }
   if (ROAD.car) { const pts = ROAD.car.geometry.coordinates.map(c => LL(c[1], c[0])); line(pts, 10, '#fff'); line(pts, 6, '#1a73e8');
     if (ROAD.carMin != null) { const m = pts[Math.floor(pts.length / 2)], t = fmtMin(ROAD.carMin); g2.font = '700 13px system-ui,sans-serif'; const w = g2.measureText(t).width + 18;
       g2.fillStyle = '#1a73e8'; g2.strokeStyle = '#fff'; g2.lineWidth = 2; g2.beginPath(); g2.roundRect(m[0] - w / 2, m[1] - 24, w, 22, 11); g2.fill(); g2.stroke();
       g2.fillStyle = '#fff'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(t, m[0], m[1] - 13); boxes.push([m[0] - w / 2, m[1] - 24, m[0] + w / 2, m[1] - 2]); } }
   else if (ROUTE) for (const leg of ROUTE.legs) { const pts = leg.pts.map(p => R(p[0], p[1])); line(pts, 10, '#fff'); line(pts, 6, '#1a73e8'); }
+  if (ROAD.foot) { const pts = ROAD.foot.geometry.coordinates.map(c => LL(c[1], c[0])); g2.setLineDash([0.1, 11]); line(pts, 9, '#fff'); line(pts, 5.5, '#2E7D32'); g2.setLineDash([]); } // walk drawn on top of drive so both stay visible where they overlap
   drawFlow(now);
   // transit: small red dots with fading tails, route numbers when zoomed in
   const TTCC = dark ? '#9fb3c8' : '#455a64'; if (S.showTtc) for (const v of TT.veh.values()) {
