@@ -7,10 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#f4f5f7">
 <link rel="icon" href="data:,">
-<title>Parsec · live Toronto traffic</title>
-<meta name="description" content="Parsec: live downtown Toronto traffic you can tilt into 3D. Tap anywhere for real drive and walk times right now, built on Supabase cron, Edge Functions and Realtime.">
-<meta property="og:title" content="Parsec · live Toronto traffic">
-<meta name="apple-mobile-web-app-title" content="Parsec">
+<title>Curvature · live Toronto traffic</title>
+<meta name="description" content="Curvature: live downtown Toronto traffic you can tilt into 3D. Tap anywhere for real drive and walk times right now, built on Supabase cron, Edge Functions and Realtime.">
+<meta property="og:title" content="Curvature · live Toronto traffic">
+<meta name="apple-mobile-web-app-title" content="Curvature">
 <style>
 :root{--bg:#e9ecef;--card:#fff;--solid:#fff;--fg:#141a23;--mut:#5f6876;--line:rgba(20,26,35,.1);--soft:rgba(20,26,35,.06);--acc:#1a73e8;--accfg:#fff;--shadow:0 1px 6px rgba(15,23,42,.22);--ok:#22a559;--warn:#e8a100;--bad:#d93025}
 [data-theme=dark]{--bg:#0e1116;--card:#1b1f28;--solid:#1b1f28;--fg:#eef1f6;--mut:#9aa3b2;--line:rgba(255,255,255,.12);--soft:rgba(255,255,255,.08);--acc:#8ab4f8;--accfg:#0b1420;--shadow:0 1px 6px rgba(0,0,0,.6)}
@@ -159,7 +159,7 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
 <div id="toast"></div>
 
 <div id="minikey" style="position:fixed;left:8px;bottom:calc(var(--dock,150px) + 22px);z-index:2;background:var(--solid);border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.15);padding:7px 10px;font-size:12px;line-height:1.7;pointer-events:none"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1e8e3e;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px"></span>You are here<br><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#8e7cc3;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px;opacity:.75;width:10px;height:10px"></span>Traffic moving now<br><span style="display:inline-block;width:14px;height:4px;border-radius:2px;background:#1a73e8;vertical-align:3px;margin-right:6px"></span>Drive · <span style="display:inline-block;width:14px;border-top:3px dotted #2E7D32;vertical-align:3px;margin:0 6px 0 2px"></span>Walk</div>
-<button id="brand" aria-label="Parsec: how to use" style="position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:12px;z-index:4;height:40px;padding:0 14px 0 12px;border-radius:12px;background:var(--solid);box-shadow:0 2px 10px rgba(0,0,0,.18);display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--fg)"><span style="width:10px;height:10px;border-radius:50%;background:#8e7cc3"></span>Parsec<span style="font-weight:600;font-size:13px;color:var(--acc);margin-left:4px">How to use</span></button>
+<button id="brand" aria-label="Curvature: how to use" style="position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:12px;z-index:4;height:40px;padding:0 14px 0 12px;border-radius:12px;background:var(--solid);box-shadow:0 2px 10px rgba(0,0,0,.18);display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--fg)"><span style="width:10px;height:10px;border-radius:50%;background:#8e7cc3"></span><span style="letter-spacing:.42em;margin-right:-.42em;font-weight:700;font-size:13px">CURVATURE</span><span style="font-weight:600;font-size:13px;color:var(--acc);margin-left:8px">How to use</span></button>
 <div id="fabs">
   <button id="tiltBtn" class="fab float" aria-label="Tilt the map to see slow areas in 3D">3D</button>
   <button id="locBtn" class="fab float" aria-label="Show where I am"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
@@ -264,10 +264,26 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
   <div id="introBox">
     <div id="slides">
       <div class="slide">
-        <svg viewBox="0 0 300 150"><path d="M30 134 L270 134" stroke="#5f6876" stroke-width="2"/><g fill="#2E7D32"><rect x="40" y="118" width="26" height="16" rx="2"/><rect x="234" y="114" width="26" height="20" rx="2"/></g><g fill="#F9A825"><rect x="74" y="100" width="26" height="34" rx="2"/><rect x="200" y="104" width="26" height="30" rx="2"/></g><g fill="#EF6C00"><rect x="108" y="76" width="26" height="58" rx="2"/><rect x="166" y="84" width="26" height="50" rx="2"/></g><rect x="137" y="48" width="26" height="86" rx="2" fill="#C62828"/></svg>
-        <div style="font-size:13px;font-weight:700;color:var(--acc);letter-spacing:.02em;margin-bottom:2px">Parsec</div>
+        <svg viewBox="0 0 300 150" aria-hidden="true">
+          <rect x="0" y="0" width="300" height="150" rx="12" fill="#eef0f3"/>
+          <path id="dr1" d="M-10 110 C 60 105, 110 60, 170 62 S 260 40, 310 30" fill="none" stroke="#F9A825" stroke-width="9" stroke-linecap="round"/>
+          <path id="dr2" d="M40 160 C 60 110, 90 70, 120 -10" fill="none" stroke="#C62828" stroke-width="9" stroke-linecap="round"/>
+          <path d="M-10 110 C 60 105, 110 60, 170 62 S 260 40, 310 30" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="6 8" opacity=".7"/>
+          <g fill="#8e7cc3" stroke="#fff" stroke-width="1.5">
+            <circle r="5.5"><animateMotion dur="4s" repeatCount="indefinite"><mpath href="#dr1"/></animateMotion></circle>
+            <circle r="5.5"><animateMotion dur="4s" begin="-1.3s" repeatCount="indefinite"><mpath href="#dr1"/></animateMotion></circle>
+            <circle r="5.5"><animateMotion dur="4s" begin="-2.6s" repeatCount="indefinite"><mpath href="#dr1"/></animateMotion></circle>
+            <circle r="5.5"><animateMotion dur="11s" repeatCount="indefinite"><mpath href="#dr2"/></animateMotion></circle>
+            <circle r="5.5"><animateMotion dur="11s" begin="-5.5s" repeatCount="indefinite"><mpath href="#dr2"/></animateMotion></circle>
+          </g>
+          <circle cx="210" cy="112" r="14" fill="#1e8e3e" opacity=".2"/><circle cx="210" cy="112" r="7" fill="#1e8e3e" stroke="#fff" stroke-width="2.5"/>
+          <text x="226" y="116" font-size="11" font-weight="700" fill="#1e8e3e" font-family="system-ui,sans-serif">you</text>
+          <text x="196" y="26" font-size="10" fill="#5f6876" font-family="system-ui,sans-serif">fast dots = moving road</text>
+          <text x="58" y="146" font-size="10" fill="#5f6876" font-family="system-ui,sans-serif">slow dots = jam</text>
+        </svg>
+        <div style="font-size:14px;font-weight:700;color:var(--fg);letter-spacing:.5em;margin:0 -.5em 6px 0">CURVATURE</div>
         <h2>Live Toronto traffic</h2>
-        <p>The green dot is you. Tap anywhere to see the drive and walk time there right now, on real roads.</p>
+        <p>Purple dots are real traffic moving now: each one replays a TTC bus or streetcar at its real speed. Fast dots mean a moving road, crawling dots mean a jam. The green dot is you. Tap anywhere for the drive and walk time.</p>
         <p style="font-size:13px;color:var(--mut);margin-top:6px">Physics-inspired: traffic is drawn as curved space. Slow streets dilate distance, so a jammed block “feels” longer, the way mass curves spacetime. Tilt to 3D to see the curvature.</p>
       </div>
       <div class="slide">
