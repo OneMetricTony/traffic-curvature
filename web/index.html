@@ -158,6 +158,7 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
 <div id="banner" class="float"><span id="bannerTxt"></span><button id="bannerBtn"></button></div>
 <div id="toast"></div>
 
+<div id="minikey" style="position:fixed;left:8px;bottom:calc(var(--dock,150px) + 22px);z-index:2;background:var(--solid);border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.15);padding:7px 10px;font-size:12px;line-height:1.7;pointer-events:none"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px"></span>You<br><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px;opacity:.75;width:10px;height:10px"></span>Traffic moving now<br><span style="display:inline-block;width:14px;height:4px;border-radius:2px;background:#1a73e8;vertical-align:3px;margin-right:6px"></span>Drive · <span style="display:inline-block;width:14px;border-top:3px dotted #2E7D32;vertical-align:3px;margin:0 6px 0 2px"></span>Walk</div>
 <div id="fabs">
   <button id="tiltBtn" class="fab float" aria-label="Tilt the map to see slow areas in 3D">3D</button>
   <button id="locBtn" class="fab float" aria-label="Show where I am"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
@@ -1362,8 +1363,11 @@ function buildLegend() {
   const L = $('legend'); L.textContent = '';
   const ic = (kind, t) => { const d = el('div', 'lg'), cv = el('canvas'); cv.width = cv.height = 56; const c = cv.getContext('2d'); c.scale(2, 2); if (kind === 'ttc') drawBadge(c, 14, 14, '504', '#DA251D'); else drawIcon(c, kind, 14, 14, 11); d.append(cv, t); L.appendChild(d); };
   const sw = (cls, t) => { const d = el('div', 'lg'); d.append(el('i', cls), t); L.appendChild(d); };
+  { const d = el('div', 'lg'); d.innerHTML = '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px"></span>Big blue dot: you'; L.appendChild(d); }
+  { const d = el('div', 'lg'); d.innerHTML = '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px;opacity:.75"></span>Small moving dots: real traffic. Each replays a path a TTC bus or streetcar drove in the last 10 minutes, at its real speed'; L.appendChild(d); }
+  sw('ln', 'Blue line with a time: driving route on real roads, timed with live traffic'); { const d = el('div', 'lg'); d.innerHTML = '<span style="display:inline-block;width:22px;border-top:3px dotted #2E7D32;margin-right:6px"></span>Green dotted line: walking route'; L.appendChild(d); }
   sw('cl', 'Red line: this stretch of road is closed'); ic('closure', 'Road closed'); ic('roadwork', 'Road work or a closed lane'); ic('crash', 'Crash or hazard'); ic('congestion', 'Slow traffic report (in "Minor reports")');
-  ic('ttc', 'TTC bus or streetcar with its route number (a small grey dot with a tail when zoomed out)'); sw('ln', 'Blue line: quickest way right now'); sw('rg', 'Rings: how many minutes away from your start');
+  ic('ttc', 'TTC bus or streetcar with its route number (a small grey dot with a tail when zoomed out)'); sw('rg', 'Rings: how many minutes away from your start');
   L.appendChild(el('div', 'hint', 'A small number on a symbol means several in the same spot: tap to zoom in. Details for each are listed under Closures and incidents. Tilt the map (two fingers, or 3D) for a 3D view: slow areas stand taller.'));
 }
 const pill = (id, key, fn) => { const e = $(id), set = () => { e.classList.toggle('on', !!S[key]); e.setAttribute('aria-pressed', !!S[key]); }; set(); e.onclick = () => { S[key] = !S[key]; set(); savePrefs(); fn && fn(); }; };
