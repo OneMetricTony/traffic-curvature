@@ -1038,7 +1038,7 @@ function drawFlow(now) {
   if (mv.length < 5) return;
   const bb = F.bbox, N = 260;
   while (FLOW.length < N) FLOW.push({ lat: bb.s + Math.random() * (bb.n - bb.s), lon: bb.w + Math.random() * (bb.e - bb.w), age: Math.random() * 4, tr: [] });
-  g2.lineWidth = 1.6; g2.strokeStyle = dark ? 'rgba(255,255,255,.55)' : 'rgba(30,40,60,.45)';
+  g2.lineWidth = 3; g2.strokeStyle = dark ? 'rgba(255,255,255,.3)' : 'rgba(26,115,232,.3)';
   g2.beginPath();
   for (const q of FLOW) {
     let ex = 0, ny = 0, w = 0;
@@ -1052,6 +1052,8 @@ function drawFlow(now) {
     if (q.tr.length > 1) { g2.moveTo(q.tr[0][0], q.tr[0][1]); for (const p of q.tr) g2.lineTo(p[0], p[1]); }
   }
   g2.stroke();
+  g2.fillStyle = dark ? 'rgba(255,255,255,.32)' : 'rgba(26,115,232,.28)';
+  g2.beginPath(); for (const q of FLOW) { const h = q.tr[q.tr.length - 1]; if (h) { g2.moveTo(h[0] + 5, h[1]); g2.arc(h[0], h[1], 5, 0, 7); } } g2.fill();
 }
 function drawOverlay(now) {
   const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(VW * dpr), H = Math.round(VH * dpr);
