@@ -263,8 +263,9 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
     <div id="slides">
       <div class="slide">
         <svg viewBox="0 0 300 150"><path d="M30 134 L270 134" stroke="#5f6876" stroke-width="2"/><g fill="#2E7D32"><rect x="40" y="118" width="26" height="16" rx="2"/><rect x="234" y="114" width="26" height="20" rx="2"/></g><g fill="#F9A825"><rect x="74" y="100" width="26" height="34" rx="2"/><rect x="200" y="104" width="26" height="30" rx="2"/></g><g fill="#EF6C00"><rect x="108" y="76" width="26" height="58" rx="2"/><rect x="166" y="84" width="26" height="50" rx="2"/></g><rect x="137" y="48" width="26" height="86" rx="2" fill="#C62828"/></svg>
-        <h2>Your dot is you</h2>
-        <p>Tap anywhere to see how long it takes to get there now.</p>
+        <div style="font-size:13px;font-weight:700;color:var(--acc);letter-spacing:.02em;margin-bottom:2px">Parsec</div>
+        <h2>Live Toronto traffic</h2>
+        <p>Your blue dot is you. Tap anywhere to see the drive and walk time there right now, on real roads.</p>
       </div>
       <div class="slide">
         <svg viewBox="0 0 300 150"><rect x="40" y="102" width="22" height="18" rx="3" fill="#2E9E4F"/><rect x="72" y="96" width="22" height="24" rx="3" fill="#2E9E4F"/><rect x="104" y="74" width="22" height="46" rx="3" fill="#F9A825"/><rect x="136" y="42" width="22" height="78" rx="3" fill="#EF6C00"/><rect x="168" y="22" width="22" height="98" rx="3" fill="#B71C1C"/><rect x="200" y="60" width="22" height="60" rx="3" fill="#EF6C00"/><rect x="232" y="90" width="22" height="30" rx="3" fill="#F9A825"/><rect x="264" y="104" width="22" height="16" rx="3" fill="#2E9E4F"/><path d="M30 122H280" stroke="#5f6876" stroke-width="2"/></svg>
@@ -1051,7 +1052,7 @@ function drawFlow(now) {
   const dt = Math.min(0.05, (now - (flowT || now)) / 1000); flowT = now; const N = Math.min(240, PATHS.length * 3);
   while (FLOW.length < N) FLOW.push({ k: Math.floor(Math.random() * PATHS.length), s: 0, age: 0 });
   if (FLOW.length > N) FLOW.length = N;
-  g2.fillStyle = dark ? 'rgb(255,255,255)' : 'rgb(26,115,232)';
+  g2.fillStyle = dark ? '#8ab4ff' : '#1a73e8';
   for (const q of FLOW) {
     let P = PATHS[q.k]; if (!P) { q.k = Math.floor(Math.random() * PATHS.length); q.s = 0; q.age = 0; continue; }
     if (q.age === 0) q.s = Math.random() * P.len;
@@ -1060,7 +1061,7 @@ function drawFlow(now) {
     let k = 1; while (k < P.cum.length - 1 && P.cum[k] < q.s) k++;
     const f = (q.s - P.cum[k - 1]) / ((P.cum[k] - P.cum[k - 1]) || 1), lat = P.p[k - 1][0] + (P.p[k][0] - P.p[k - 1][0]) * f, lon = P.p[k - 1][1] + (P.p[k][1] - P.p[k - 1][1]) * f;
     const h = LL(lat, lon); if (h[0] < -10 || h[1] < -10 || h[0] > VW + 10 || h[1] > VH + 10) continue;
-    g2.globalAlpha = 0.34 * Math.min(1, q.age / 0.6, (P.len - q.s) / (P.mps * 60 * 0.6) || 1); g2.beginPath(); g2.arc(h[0], h[1], 5, 0, 7); g2.fill();
+    g2.globalAlpha = 0.75 * Math.min(1, q.age / 0.6, (P.len - q.s) / (P.mps * 60 * 0.6) || 1); g2.beginPath(); g2.arc(h[0], h[1], 6, 0, 7); g2.fill(); g2.lineWidth = 1.5; g2.strokeStyle = dark ? '#0e1116' : '#fff'; g2.stroke();
   }
   g2.globalAlpha = 1;
 }
