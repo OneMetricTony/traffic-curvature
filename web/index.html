@@ -1054,14 +1054,17 @@ function spawn(q) { const id = PLIST[Math.floor(Math.random() * PLIST.length)], 
 function drawFlow(now) {
   if (Date.now() - pathsT > 60e3) loadPaths();
   if (!PLIST.length) return;
-  const dt = Math.min(0.1, (now - (flowT || now)) / 1000); flowT = now; const N = Math.min(240, PLIST.length * 3);
-  while (FLOW.length < N) { const q = {}; spawn(q); FLOW.push(q); }
+  const dt = Math.min(0.1, (now - (flowT || now)) / 1000); flowT = now;
+  // same number of dots per km² at every zoom: zoom out -> more dots on screen, zoom in -> fewer
+  const ppm = Math.max(pxPerM(), 1e-4), target = Math.round(clamp(VW * VH / (ppm * ppm) * 1.05e-5, 25, 450));
+  for (let k = FLOW.length - 1; k >= 0; k--) { const q = FLOW[k]; if (!onScreen(LL(q.lat, q.lon))) FLOW.splice(k, 1); } // off view: gone
+  let tries = 0; while (FLOW.length < target && tries++ < 40) { const q = {}; spawn(q); if (onScreen(LL(q.lat, q.lon))) FLOW.push(q); }
+  if (FLOW.length > target) FLOW.length = target;
   g2.fillStyle = dark ? '#b4a7e0' : '#8e7cc3'; g2.lineWidth = 1.5; g2.strokeStyle = dark ? '#0e1116' : '#fff';
   for (const q of FLOW) {
     const a = PATHS.get(q.id);
     if (a) { q.t = Math.min(q.t + dt * 1000, a[a.length - 1][2]); const p = posAt(a, q.t); q.lat = p[0]; q.lon = p[1]; }
     const h = LL(q.lat, q.lon);
-    if (!onScreen(h)) { spawn(q); continue; } // replace only dots that are out of view
     g2.globalAlpha = 0.75 * Math.min(1, (now - q.born) / 600); g2.beginPath(); g2.arc(h[0], h[1], 6, 0, 7); g2.fill(); g2.stroke();
   }
   g2.globalAlpha = 1;
