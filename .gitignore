@@ -1,0 +1,4 @@
+supabase/.temp/
+.env*
+*.pbf
+node_modules/

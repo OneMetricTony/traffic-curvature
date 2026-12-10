@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0e14">
+<title>Toronto traffic as spacetime curvature</title>
+<style>
+:root{--bg:#0b0e14;--panel:rgba(14,18,27,.9);--fg:#e6e9ef;--mut:#8f98ab;--acc:#ffb347;--line:#283043}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1.35 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+canvas.full{position:fixed;inset:0;width:100vw;height:100dvh;display:block;touch-action:none}
+#c2d{display:none}
+#readout{position:fixed;top:calc(env(safe-area-inset-top) + 6px);left:6px;right:6px;padding:7px 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:none}
+#readout b{color:var(--acc);font-weight:600}
+#readout .mut{color:var(--mut)}
+.badge{display:inline-block;padding:0 6px;border-radius:6px;font-size:11px;font-weight:700;margin-right:4px}
+.badge.sim{background:#3a3f8f}.badge.live{background:#b3261e}
+#legend{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11px;color:var(--mut)}
+#legend i{flex:0 0 110px;height:7px;border-radius:4px;background:linear-gradient(90deg,#2166ac,#67a9cf,#f7f7f7,#ef8a62,#b2182b)}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.row{display:flex;gap:6px;align-items:center}
+.row+.row{margin-top:6px}
+button{flex:1 1 0;min-height:44px;min-width:44px;padding:0 6px;border-radius:10px;border:1px solid var(--line);background:#161b27;color:var(--fg);font:inherit;font-weight:600}
+button.on{background:#3b2f18;border-color:var(--acc);color:var(--acc)}
+button:disabled{opacity:.4}
+button.icon{flex:0 0 48px;font-size:18px}
+input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
+#tlabel{flex:0 0 74px;text-align:right;font-variant-numeric:tabular-nums;color:var(--mut)}
+#settings{position:fixed;left:6px;right:6px;bottom:var(--barh,120px);padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;display:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#settings.open{display:block}
+#settings label{flex:0 0 96px;color:var(--mut)}
+#settings .val{flex:0 0 36px;text-align:right;font-variant-numeric:tabular-nums}
+#note{color:var(--mut);font-size:11px;margin-top:4px}
+#scale{position:fixed;left:8px;bottom:calc(var(--barh,120px) + 28px);font-size:11px;color:#111;background:rgba(255,255,255,.85);padding:2px 6px;border-radius:6px;pointer-events:none}
+#scale span{display:inline-block;width:1cm;height:4px;background:#111;vertical-align:middle;margin-right:5px}
+#attr{position:fixed;right:6px;bottom:calc(var(--barh,120px) + 6px);font-size:10px;color:#222;background:rgba(255,255,255,.75);padding:1px 5px;border-radius:5px}
+#attr a{color:#222}
+#wx{margin-top:3px;font-size:12px}
+#wx .warn{color:#ff6b6b;font-weight:700}
+#layersBtn{position:fixed;right:8px;bottom:calc(var(--barh,120px) + 30px);width:48px;height:48px;flex:none;font-size:20px;border-radius:12px;background:var(--panel);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#layers{position:fixed;left:6px;right:6px;bottom:var(--barh,120px);padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;display:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#layers.open{display:block}
+#layers label{flex:0 0 44px;color:var(--mut)}
+#layers button{font-size:12px}
+#lgd{margin-top:6px;font-size:11px;color:var(--mut);line-height:1.5}
+#lgd i{display:inline-block;vertical-align:middle;margin-right:4px}
+.sw-inc{width:10px;height:10px;border-radius:50%;background:#ff6a00;border:1.5px solid #fff}
+.sw-clo{width:18px;height:5px;background:#e0141e;border-radius:2px}
+.sw-bk{width:9px;height:9px;border-radius:50%;background:#22c55e;border:1px solid #111}
+#info{position:fixed;left:6px;right:6px;bottom:calc(var(--barh,120px) + 6px);padding:8px 52px 8px 10px;background:var(--panel);border:1px solid var(--acc);border-radius:12px;display:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);max-height:40vh;overflow:auto}
+#info.open{display:block}
+#info h4{margin:0 0 3px;font-size:13px;color:var(--acc)}
+#info .mut{color:var(--mut);font-size:12px}
+#infoX{position:absolute;top:4px;right:4px;width:44px;flex:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl" class="full"></canvas>
+<canvas id="c2d" class="full"></canvas>
+<div id="readout">
+  <div><span id="badge" class="badge sim">SIM</span><b>Toronto downtown</b> <span id="ts" class="mut"></span></div>
+  <div id="stats" class="mut"></div>
+  <div id="trip"></div>
+  <div id="legend"><span>K&lt;0</span><i></i><span>K&gt;0 (jam core)</span></div>
+  <div id="wx"></div>
+</div>
+<button id="layersBtn" aria-label="Layers">◫</button>
+<div id="layers">
+  <div class="row"><label>Feed</label><button id="fTomtom">TomTom</button><button id="fEsri">Esri</button><button id="fBlend">Blend</button></div>
+  <div class="row"><label>Show</label><button id="lEv" class="on">Events</button><button id="lWall" class="on">Walls</button><button id="lBike" class="on">Bikes</button><button id="lWx" class="on">Weather</button></div>
+  <div id="lgd"></div>
+</div>
+<div id="info"><button id="infoX" aria-label="Close">✕</button><div id="infoBody"></div></div>
+<div id="scale"><span></span><em id="scaletxt"></em></div>
+<div id="attr"></div>
+<div id="settings">
+  <div class="row"><label>Source</label><button id="srcSim">Simulated</button><button id="srcLive">Live</button></div>
+  <div class="row"><label>Smoothing σ</label><input id="sigma" type="range" min="0" max="3" step="0.1" value="1"><span class="val" id="sigmaV">1.0</span></div>
+  <div class="row"><label>Warp strength</label><input id="alpha" type="range" min="0" max="1" step="0.05" value="1"><span class="val" id="alphaV">1.00</span></div>
+  <div class="row"><label>3D depth</label><input id="depth" type="range" min="0" max="2" step="0.05" value="1"><span class="val" id="depthV">1.00</span></div>
+  <div class="row"><button id="tK" class="on">K tint</button><button id="tCong" class="on">Congestion</button><button id="tGeo" class="on">Geodesics</button></div>
+  <div id="note"></div>
+</div>
+<div id="bar">
+  <div class="row">
+    <button id="vMap" class="on">Map</button><button id="v3d">3D</button><button id="vGeo">Geo</button>
+    <button id="warp">Elastic</button><button id="tap">Tap: dest</button><button id="gear" class="icon">⚙</button>
+  </div>
+  <div class="row"><button id="play" class="icon">▶</button><input id="time" type="range" min="0" max="24" step="0.05" value="8.25"><span id="tlabel"></span></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---- CONFIG: fill these to enable live mode (or pass ?supabase_url=...&anon_key=...) ----
+const CONFIG = { SUPABASE_URL: '', SUPABASE_ANON_KEY: '', TABLE: 'traffic_grid', TILES: 'osm' };
+// Raster basemaps (CORS-enabled, warping allowed). CARTO now answers "API KEY REQUIRED" without a key, so OSM is the default;
+// ?tiles=carto&carto_key=... or ?tiles=esri switch provider. Never Google tiles (their terms forbid warping).
+const TILE_SOURCES = {
+  osm: { url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, attr: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors' },
+  carto: { url: (z, x, y, k) => `https://${'abcd'[(x + y) % 4]}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png` + (k ? `?api_key=${k}` : ''),
+    attr: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions" target="_blank">CARTO</a>' },
+  esri: { url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`, attr: 'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors' },
+};
+const DEFAULT_BBOX = { s: 43.630, w: -79.430, n: 43.690, e: -79.350 };
+const NX = 60, NY = 60;
+
+// PHYSICS-BEGIN (pure functions, no DOM; also loaded by the node test)
+const R_MIN = 0.15, FREE_FLOW_KMH = 40, M_PER_MIN = FREE_FLOW_KMH * 1000 / 60;
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+function cellSize(b, nx, ny) {
+  const L = (b.s + b.n) / 2 * Math.PI / 180;
+  const mLat = 111132.92 - 559.82 * Math.cos(2 * L) + 1.175 * Math.cos(4 * L);
+  const mLon = 111412.84 * Math.cos(L) - 93.5 * Math.cos(3 * L);
+  return { dx: (b.e - b.w) / nx * mLon, dy: (b.n - b.s) / ny * mLat };
+}
+// n = 1/max(r, 0.15); null / NaN cells are unknown
+function indexFromR(r) {
+  const N = r.length, n = new Float64Array(N), known = new Uint8Array(N);
+  for (let k = 0; k < N; k++) {
+    const v = r[k];
+    if (v === null || v === undefined || v === '' || !Number.isFinite(+v)) continue;
+    n[k] = 1 / Math.max(Math.min(+v, 1), R_MIN); known[k] = 1;
+  }
+  return { n, known };
+}
+// harmonic (Laplace) fill of unknown cells, SOR Gauss-Seidel, known cells held fixed
+function fillUnknown(n, known, nx, ny, iters = 300, warm = null) {
+  const N = nx * ny; let s = 0, c = 0;
+  for (let k = 0; k < N; k++) if (known[k]) { s += n[k]; c++; }
+  const f = Float64Array.from(n);
+  if (!c) return f.fill(1);
+  const mean = s / c;
+  for (let k = 0; k < N; k++) if (!known[k]) f[k] = warm && warm.length === N ? warm[k] : mean;
+  for (let it = 0; it < iters; it++) {
+    let md = 0;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i; if (known[k]) continue;
+      let a = 0, m = 0;
+      if (i > 0) { a += f[k - 1]; m++; } if (i < nx - 1) { a += f[k + 1]; m++; }
+      if (j > 0) { a += f[k - nx]; m++; } if (j < ny - 1) { a += f[k + nx]; m++; }
+      const d = a / m - f[k]; f[k] += 1.6 * d; if (Math.abs(d) > md) md = Math.abs(d);
+    }
+    if (md < 1e-5) break;
+  }
+  return f;
+}
+function gaussSmooth(f, nx, ny, sigma) {
+  if (!(sigma > 0.05)) return Float64Array.from(f);
+  const R = Math.ceil(3 * sigma), w = []; let ws = 0;
+  for (let d = -R; d <= R; d++) { const v = Math.exp(-d * d / (2 * sigma * sigma)); w.push(v); ws += v; }
+  const t = new Float64Array(f.length), o = new Float64Array(f.length);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let a = 0; for (let d = -R; d <= R; d++) a += w[d + R] * f[j * nx + clamp(i + d, 0, nx - 1)];
+    t[j * nx + i] = a / ws;
+  }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let a = 0; for (let d = -R; d <= R; d++) a += w[d + R] * t[clamp(j + d, 0, ny - 1) * nx + i];
+    o[j * nx + i] = a / ws;
+  }
+  return o;
+}
+// conformal metric g = n^2 delta, phi = ln n, Gaussian curvature K = -Lap(phi)/n^2  (1/m^2)
+function curvature(n, nx, ny, dx, dy) {
+  const N = nx * ny, phi = new Float64Array(N), K = new Float64Array(N);
+  for (let k = 0; k < N; k++) phi[k] = Math.log(n[k]);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i, im = Math.max(i - 1, 0), ip = Math.min(i + 1, nx - 1), jm = Math.max(j - 1, 0), jp = Math.min(j + 1, ny - 1);
+    const lap = (phi[j * nx + ip] - 2 * phi[k] + phi[j * nx + im]) / (dx * dx) + (phi[jp * nx + i] - 2 * phi[k] + phi[jm * nx + i]) / (dy * dy);
+    K[k] = -lap / (n[k] * n[k]);
+  }
+  return K;
+}
+function bilinear(f, nx, ny, x, y) {
+  x = clamp(x, 0, nx - 1); y = clamp(y, 0, ny - 1);
+  const i0 = Math.min(Math.floor(x), nx - 2), j0 = Math.min(Math.floor(y), ny - 2), tx = x - i0, ty = y - j0, k = j0 * nx + i0;
+  return (f[k] * (1 - tx) + f[k + 1] * tx) * (1 - ty) + (f[k + nx] * (1 - tx) + f[k + nx + 1] * tx) * ty;
+}
+const STENCIL = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1],[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+// travel-time (optical length, metres x n) shortest paths, 16-neighbour stencil, edge cost = mean n x length
+function dijkstra(n, nx, ny, dx, dy, src) {
+  const N = nx * ny, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  const st = STENCIL.map(([a, b]) => [a, b, Math.hypot(a * dx, b * dy)]);
+  const cap = N * 17 + 8, hk = new Float64Array(cap), hv = new Int32Array(cap); let hs = 0;
+  const push = (key, v) => { let i = hs++; while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= key) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = key; hv[i] = v; };
+  const pop = () => { const v = hv[0], lk = hk[--hs], lv = hv[hs]; let i = 0;
+    for (;;) { let c = 2 * i + 1; if (c >= hs) break; if (c + 1 < hs && hk[c + 1] < hk[c]) c++; if (hk[c] >= lk) break; hk[i] = hk[c]; hv[i] = hv[c]; i = c; }
+    hk[i] = lk; hv[i] = lv; return v; };
+  dist[src] = 0; push(0, src);
+  while (hs) {
+    const u = pop(); if (done[u]) continue; done[u] = 1;
+    const ui = u % nx, uj = (u - ui) / nx, du = dist[u];
+    for (const [a, b, L] of st) {
+      const vi = ui + a, vj = uj + b; if (vi < 0 || vj < 0 || vi >= nx || vj >= ny) continue;
+      const v = vj * nx + vi; if (done[v]) continue;
+      const c = du + L * (n[u] + n[v] + 2 * bilinear(n, nx, ny, ui + a / 2, uj + b / 2)) / 4;
+      if (c < dist[v]) { dist[v] = c; prev[v] = u; push(c, v); }
+    }
+  }
+  return { dist, prev };
+}
+function pathTo(prev, t) { const p = []; for (let v = t; v !== -1; v = prev[v]) p.push(v); return p.reverse(); }
+function straightCost(n, nx, ny, dx, dy, x0, y0, x1, y1) {
+  const Lm = Math.hypot((x1 - x0) * dx, (y1 - y0) * dy), steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 4));
+  let s = 0; for (let k = 0; k < steps; k++) { const t = (k + 0.5) / steps; s += bilinear(n, nx, ny, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t); }
+  return s / steps * Lm;
+}
+function boundaryTargets(nx, ny, count) {
+  const P = 2 * (nx - 1) + 2 * (ny - 1), out = [];
+  for (let k = 0; k < count; k++) {
+    let s = (k + 0.5) * P / count, i, j;
+    if (s < nx - 1) { i = s; j = 0; } else if ((s -= nx - 1) < ny - 1) { i = nx - 1; j = s; }
+    else if ((s -= ny - 1) < nx - 1) { i = nx - 1 - s; j = ny - 1; } else { s -= nx - 1; i = 0; j = ny - 1 - s; }
+    out.push(Math.round(j) * nx + Math.round(i));
+  }
+  return out;
+}
+// ---- simulated city ----
+const SIM_CORRIDORS = {
+  Gardiner: [[43.634, -79.430], [43.638, -79.400], [43.641, -79.370], [43.646, -79.350]],
+  DVP: [[43.647, -79.352], [43.665, -79.357], [43.690, -79.367]],
+  Yonge: [[43.640, -79.377], [43.6709, -79.3857], [43.690, -79.392]],
+  Bloor: [[43.660, -79.430], [43.667, -79.404], [43.671, -79.386], [43.676, -79.350]],
+};
+const SIM_JAMS = [ // A = depth of slowdown, s = sigma (m), am/pm = rush weights
+  { lat: 43.639, lon: -79.397, A: 0.85, s: 650, am: 0.7, pm: 1.0 },
+  { lat: 43.643, lon: -79.370, A: 0.70, s: 500, am: 1.0, pm: 0.8 },
+  { lat: 43.671, lon: -79.358, A: 0.90, s: 750, am: 1.0, pm: 0.9 },
+  { lat: 43.6709, lon: -79.3857, A: 0.60, s: 400, am: 0.6, pm: 0.9 },
+  { lat: 43.649, lon: -79.378, A: 0.55, s: 350, am: 0.5, pm: 1.0 },
+  { lat: 43.667, lon: -79.404, A: 0.50, s: 400, am: 0.8, pm: 0.7 },
+];
+function rushProfile(h) {
+  const g = (c, w) => Math.exp(-((h - c) ** 2) / (2 * w * w));
+  return { am: g(8.25, 1.1), pm: g(17.5, 1.4) + g(17.5 - 24, 1.4), mid: 0.3 * g(13, 2.5) };
+}
+function distPolyline(x, y, pts) {
+  let best = Infinity;
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const [ax, ay] = pts[k], [bx, by] = pts[k + 1], vx = bx - ax, vy = by - ay;
+    const t = clamp(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy), 0, 1);
+    best = Math.min(best, Math.hypot(x - ax - t * vx, y - ay - t * vy));
+  }
+  return best;
+}
+function simulateR(nx, ny, b, hour) {
+  const { dx, dy } = cellSize(b, nx, ny), mLon = dx * nx / (b.e - b.w), mLat = dy * ny / (b.n - b.s);
+  const toXY = (lat, lon) => [(lon - b.w) * mLon, (lat - b.s) * mLat];
+  const corr = Object.values(SIM_CORRIDORS).map(p => p.map(q => toXY(q[0], q[1])));
+  const p = rushProfile(hour), road = Math.max(dx, dy) * 0.75;
+  const jams = SIM_JAMS.map((J, q) => { const [x, y] = toXY(J.lat, J.lon);
+    return { x: x + 120 * Math.sin(hour * 0.7 + q), y: y + 120 * Math.cos(hour * 0.5 + 2 * q), s: J.s, a: J.A * Math.min(1, J.am * p.am + J.pm * p.pm + p.mid) }; });
+  const r = new Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i, x = (i + 0.5) * dx, y = (j + 0.5) * dy;
+    let dc = Infinity; for (const c of corr) dc = Math.min(dc, distPolyline(x, y, c));
+    const hwy = dc < road, grid = (x % 500) < dx || (y % 500) < dy;
+    if (!hwy && !grid) { r[k] = null; continue; }
+    let v = hwy ? 1 - 0.18 * (p.am + p.pm) - 0.1 * p.mid : 0.92 - 0.12 * (p.am + p.pm) - 0.08 * p.mid;
+    v *= 1 - 0.06 * (0.5 + 0.5 * Math.sin(i * 0.21 + j * 0.17 + hour * 0.9));
+    for (const J of jams) v *= 1 - J.a * Math.exp(-((x - J.x) ** 2 + (y - J.y) ** 2) / (2 * J.s * J.s)) * (hwy ? 1 : 0.8);
+    r[k] = clamp(v, 0.05, 1);
+  }
+  return r;
+}
+// ---- elastic sheet: spring network, rest length = (n_avg / n_ref)^alpha x undeformed length (PBD) ----
+function makeSheet(M, Wm, Hm) {
+  const V = M * M, P0 = new Float32Array(2 * V), w = new Uint8Array(V);
+  for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) {
+    const v = b * M + a; P0[2 * v] = Wm * (a / (M - 1) - 0.5); P0[2 * v + 1] = Hm * (b / (M - 1) - 0.5);
+    w[v] = a > 0 && b > 0 && a < M - 1 && b < M - 1 ? 1 : 0; // boundary pinned
+  }
+  const ea = [], eb = [], ek = [], ta = [], tb = [], tc = [];
+  const E = (p, q, k) => { ea.push(p); eb.push(q); ek.push(k); };
+  for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) {
+    const v = b * M + a;
+    if (a < M - 1) E(v, v + 1, 1); if (b < M - 1) E(v, v + M, 1);
+    if (a < M - 1 && b < M - 1) { E(v, v + M + 1, 0.6); E(v + 1, v + M, 0.6); ta.push(v, v); tb.push(v + 1, v + M + 1); tc.push(v + M + 1, v + M); }
+    if (a < M - 2) E(v, v + 2, 0.15); if (b < M - 2) E(v, v + 2 * M, 0.15);
+  }
+  const S = { M, V, Wm, Hm, P0, P: Float32Array.from(P0), w, ea: Int32Array.from(ea), eb: Int32Array.from(eb), ek: Float32Array.from(ek),
+    ta: Int32Array.from(ta), tb: Int32Array.from(tb), tc: Int32Array.from(tc) };
+  S.L0 = new Float32Array(S.ea.length); S.L = new Float32Array(S.ea.length);
+  for (let e = 0; e < S.ea.length; e++) { const p = S.ea[e], q = S.eb[e]; S.L0[e] = S.L[e] = Math.hypot(P0[2 * q] - P0[2 * p], P0[2 * q + 1] - P0[2 * p + 1]); }
+  S.A0 = new Float32Array(S.ta.length);
+  for (let t = 0; t < S.ta.length; t++) S.A0[t] = triArea(P0, S.ta[t], S.tb[t], S.tc[t]);
+  S.At = Float32Array.from(S.A0); S.Lt = Float32Array.from(S.L0); S.Att = Float32Array.from(S.A0);
+  return S;
+}
+function triArea(P, a, b, c) { return 0.5 * ((P[2 * b] - P[2 * a]) * (P[2 * c + 1] - P[2 * a + 1]) - (P[2 * c] - P[2 * a]) * (P[2 * b + 1] - P[2 * a + 1])); }
+function setSheetIndex(S, nv, alpha) {
+  let s2 = 0; for (let v = 0; v < S.V; v++) s2 += nv[v] * nv[v];
+  const ref = Math.sqrt(s2 / S.V), f = new Float32Array(S.V);
+  for (let v = 0; v < S.V; v++) f[v] = clamp(Math.pow(nv[v] / ref, alpha), 0.35, 4);
+  for (let e = 0; e < S.L.length; e++) S.Lt[e] = S.L0[e] * (f[S.ea[e]] + f[S.eb[e]]) / 2;
+  for (let t = 0; t < S.At.length; t++) { const m = (f[S.ta[t]] + f[S.tb[t]] + f[S.tc[t]]) / 3; S.Att[t] = S.A0[t] * m * m; }
+}
+function relaxSheet(S, iters) {
+  const P = S.P, w = S.w, ea = S.ea, eb = S.eb, ek = S.ek, L = S.L, cK = S.compK ?? 0.5, aK = S.areaK ?? 0.5;
+  const ramp = S.ramp ?? 0.02; // rest shape eases toward its target, so the sheet flows instead of snapping
+  for (let it = 0; it < iters; it++) {
+    for (let e = 0; e < L.length; e++) L[e] += (S.Lt[e] - L[e]) * ramp;
+    for (let t = 0; t < S.At.length; t++) S.At[t] += (S.Att[t] - S.At[t]) * ramp;
+    for (let e = 0; e < ea.length; e++) {
+      const a = ea[e], b = eb[e], wa = w[a], wb = w[b], ws = wa + wb; if (!ws) continue;
+      const dx = P[2 * b] - P[2 * a], dy = P[2 * b + 1] - P[2 * a + 1], d = Math.sqrt(dx * dx + dy * dy); if (d < 1e-6) continue;
+      const C = d - L[e], s = ek[e] * (C < 0 ? cK : 1) * C / (d * ws);
+      P[2 * a] += wa * s * dx; P[2 * a + 1] += wa * s * dy; P[2 * b] -= wb * s * dx; P[2 * b + 1] -= wb * s * dy;
+    }
+    areaPass(S, aK, 0);
+    for (let g = 0; g < 3; g++) areaPass(S, 1, S.floor ?? 0.35); // fold guard: no triangle below 35% of its rest area
+  }
+}
+// area constraint (mode 0: equality towards At; mode f>0: inequality A >= f*min(A0, At))
+function areaPass(S, k, floor) {
+  const P = S.P, w = S.w;
+  for (let t = 0; t < S.ta.length; t++) {
+    const a = S.ta[t], b = S.tb[t], c = S.tc[t], wa = w[a], wb = w[b], wc = w[c]; if (!(wa + wb + wc)) continue;
+    const ax = P[2 * a], ay = P[2 * a + 1], bx = P[2 * b], by = P[2 * b + 1], cx = P[2 * c], cy = P[2 * c + 1];
+    const A = 0.5 * ((bx - ax) * (cy - ay) - (cx - ax) * (by - ay));
+    let C;
+    if (floor) { const fl = floor * Math.min(S.A0[t], S.At[t]); if (A >= fl) continue; C = A - fl; } else C = A - S.At[t];
+    const gax = 0.5 * (by - cy), gay = 0.5 * (cx - bx), gbx = 0.5 * (cy - ay), gby = 0.5 * (ax - cx), gcx = 0.5 * (ay - by), gcy = 0.5 * (bx - ax);
+    const den = wa * (gax * gax + gay * gay) + wb * (gbx * gbx + gby * gby) + wc * (gcx * gcx + gcy * gcy); if (den < 1e-9) continue;
+    const lam = -k * C / den;
+    P[2 * a] += wa * lam * gax; P[2 * a + 1] += wa * lam * gay; P[2 * b] += wb * lam * gbx; P[2 * b + 1] += wb * lam * gby;
+    P[2 * c] += wc * lam * gcx; P[2 * c + 1] += wc * lam * gcy;
+  }
+}
+function countInverted(S, P = S.P) { let c = 0; for (let t = 0; t < S.ta.length; t++) if (triArea(P, S.ta[t], S.tb[t], S.tc[t]) <= 0) c++; return c; }
+// PHYSICS-END
+
+// ---------- state ----------
+const $ = id => document.getElementById(id);
+const qs = new URLSearchParams(location.search);
+const SB_URL = qs.get('supabase_url') || CONFIG.SUPABASE_URL, SB_KEY = qs.get('anon_key') || CONFIG.SUPABASE_ANON_KEY;
+const hasLive = !!(SB_URL && SB_KEY);
+const S = { view: 'map', warp: 'elastic', tap: 'dest', sigma: 1, alpha: 1, depth: 1, hour: 8.25, playing: false,
+  showK: true, showCong: true, showGeo: true, source: hasLive && qs.get('mode') !== 'sim' ? 'live' : 'sim', follow: true,
+  origin: { lat: 43.6709, lon: -79.3857 }, dest: { lat: 43.6453, lon: -79.3806 }, grid: null };
+let F = null;            // physics field
+let MAP = null;          // map mesh + sheet
+let SHEET3 = null;       // 3D rubber sheet
+const fmtH = h => String(Math.floor(h) % 24).padStart(2, '0') + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0');
+
+function latLonToCell(g, p) { const b = g.bbox; return [clamp((p.lon - b.w) / (b.e - b.w) * g.nx - 0.5, 0, g.nx - 1), clamp((p.lat - b.s) / (b.n - b.s) * g.ny - 0.5, 0, g.ny - 1)]; }
+function cellToLatLon(g, ci, cj) { const b = g.bbox; return { lat: b.s + (cj + 0.5) / g.ny * (b.n - b.s), lon: b.w + (ci + 0.5) / g.nx * (b.e - b.w) }; }
+
+// ---------- physics pipeline ----------
+function compute() {
+  const g = S.grid, { nx, ny, bbox } = g, { dx, dy } = cellSize(bbox, nx, ny);
+  const { n: n0, known } = indexFromR(g.r);
+  const warm = F && F.nx === nx && F.ny === ny ? F.filled : null;
+  const filled = fillUnknown(n0, known, nx, ny, warm ? 80 : 400, warm);
+  const n = gaussSmooth(filled, nx, ny, S.sigma), K = curvature(n, nx, ny, dx, dy);
+  let sn = 0, kmax = -Infinity; for (let k = 0; k < n.length; k++) { sn += n[k]; kmax = Math.max(kmax, K[k]); }
+  const absK = Array.from(K, Math.abs).sort((a, b) => a - b), kScale = absK[Math.floor(absK.length * 0.97)] || 1e-12;
+  const [oi, oj] = latLonToCell(g, S.origin), src = Math.round(oj) * nx + Math.round(oi);
+  const dj = dijkstra(n, nx, ny, dx, dy, src);
+  const targets = boundaryTargets(nx, ny, 24), paths = targets.map(t => pathTo(dj.prev, t));
+  let trip = null;
+  if (S.dest) {
+    const [di, dj2] = latLonToCell(g, S.dest), dc = Math.round(dj2) * nx + Math.round(di);
+    const oc = [src % nx, Math.floor(src / nx)], tc = [dc % nx, Math.floor(dc / nx)];
+    trip = { cell: dc, path: pathTo(dj.prev, dc), geo: dj.dist[dc] / M_PER_MIN,
+      straight: straightCost(n, nx, ny, dx, dy, oc[0], oc[1], tc[0], tc[1]) / M_PER_MIN,
+      free: Math.hypot((tc[0] - oc[0]) * dx, (tc[1] - oc[1]) * dy) / M_PER_MIN };
+  }
+  F = { nx, ny, bbox, dx, dy, Wm: dx * nx, Hm: dy * ny, n, K, filled, known, kScale, meanN: sn / n.length, maxK: kmax, src, dist: dj.dist, targets, paths, trip };
+}
+function divColor(t) {
+  const st = [[-1, .13, .40, .67], [-.5, .40, .66, .81], [0, .97, .97, .97], [.5, .94, .54, .38], [1, .70, .09, .17]];
+  t = clamp(t, -1, 1); let i = 0; while (i < 3 && t > st[i + 1][0]) i++;
+  const a = st[i], b = st[i + 1], u = (t - a[0]) / (b[0] - a[0]);
+  return [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u];
+}
+function recompute() {
+  if (!S.grid) return;
+  compute();
+  if (!MAP || MAP.key !== JSON.stringify(S.grid.bbox)) buildMap(MAP ? MAP.M : 80);
+  updateMapField();
+  if (S.view === '3d') update3D();
+  if (S.view === 'geo') draw2D();
+  updateReadout();
+}
+
+// ---------- renderer ----------
+THREE.ColorManagement.enabled = false;
+const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const lineMat = (color, opacity) => new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: false });
+
+// ---------- MAP VIEW: tiles on an elastic sheet ----------
+const mapScene = new THREE.Scene(); mapScene.background = new THREE.Color(0x0b0e14);
+const mapCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100); mapCam.position.set(0, 0, 10);
+const mapCtl = new OrbitControls(mapCam, renderer.domElement);
+Object.assign(mapCtl, { enableRotate: false, screenSpacePanning: true, minZoom: 0.3, maxZoom: 14, zoomToCursor: true, enableDamping: true });
+mapCtl.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+mapCtl.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+let tiles = null;
+function loadTiles(b) {
+  const z = 15, tx = lon => (lon + 180) / 360 * 2 ** z;
+  const ty = lat => { const p = lat * Math.PI / 180; return (1 - Math.log(Math.tan(p) + 1 / Math.cos(p)) / Math.PI) / 2 * 2 ** z; };
+  const x0 = Math.floor(tx(b.w)), x1 = Math.floor(tx(b.e)), y0 = Math.floor(ty(b.n)), y1 = Math.floor(ty(b.s));
+  const TS = TILE_SOURCES[qs.get('tiles')] || TILE_SOURCES[CONFIG.TILES]; $('attr').innerHTML = TS.attr;
+  const cols = x1 - x0 + 1, rows = y1 - y0 + 1, cv = document.createElement('canvas');
+  cv.width = cols * 256; cv.height = rows * 256;
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#d9dde3'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#b8bec8'; for (let x = 0; x < cv.width; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cv.height); ctx.stroke(); }
+  for (let y = 0; y < cv.height; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.width, y); ctx.stroke(); }
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4; tex.minFilter = THREE.LinearMipmapLinearFilter;
+  let pending = cols * rows, failed = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => { ctx.drawImage(img, (x - x0) * 256, (y - y0) * 256); tex.needsUpdate = true; if (--pending === 0) setNote(''); };
+    img.onerror = () => { failed++; if (--pending === 0) setNote(`Map tiles: ${failed} failed to load (offline?)`); };
+    img.src = TS.url(z, x, y, qs.get('carto_key'));
+  }
+  return { tex, uv: (lat, lon) => [(tx(lon) - x0) / cols, 1 - (ty(lat) - y0) / rows] };
+}
+const mapMat = new THREE.ShaderMaterial({
+  uniforms: { tMap: { value: null }, tCong: { value: null }, kOn: { value: 1 }, congOn: { value: 1 } },
+  vertexShader: `attribute vec2 uvMap; attribute vec2 uvGrid; attribute vec3 kcol; varying vec2 vM; varying vec2 vG; varying vec3 vK;
+    void main(){ vM = uvMap; vG = uvGrid; vK = kcol; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tMap; uniform sampler2D tCong; uniform float kOn; uniform float congOn; varying vec2 vM; varying vec2 vG; varying vec3 vK;
+    void main(){ vec3 c = texture2D(tMap, vM).rgb; c = mix(c, c * vK, 0.45 * kOn);
+      vec4 g = texture2D(tCong, vG); c = mix(c, g.rgb, g.a * congOn * 0.6); gl_FragColor = vec4(c, 1.0); }`,
+});
+const congCanvas = document.createElement('canvas'), congTex = new THREE.CanvasTexture(congCanvas);
+mapMat.uniforms.tCong.value = congTex;
+const LMAX = 40000;
+function mkLines(color, op, segs = true) {
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LMAX * 3), 3));
+  const o = segs ? new THREE.LineSegments(geo, lineMat(color, op)) : new THREE.Line(geo, lineMat(color, op)); o.renderOrder = 2; o.frustumCulled = false; return o;
+}
+const mapLines = { fan: mkLines(0xff7a00, 0.95), straight: mkLines(0x1d2433, 0.35), trip: mkLines(0x00b8d9, 1, false) };
+Object.values(mapLines).forEach(o => mapScene.add(o));
+const dot = (c, r) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 24), new THREE.MeshBasicMaterial({ color: c, depthTest: false })); m.renderOrder = 3; return m; };
+const mapO = dot(0x0a8f3c, 1), mapD = dot(0xd0207a, 1); mapScene.add(mapO, mapD);
+
+function buildMap(M) {
+  const g = S.grid, b = g.bbox, Wm = F.Wm, Hm = F.Hm, key = JSON.stringify(b);
+  if (!tiles || tiles.key !== key) { tiles = loadTiles(b); tiles.key = key; mapMat.uniforms.tMap.value = tiles.tex; }
+  if (MAP) { mapScene.remove(MAP.mesh); MAP.geo.dispose(); }
+  const sheet = makeSheet(M, Wm, Hm), V = M * M;
+  const pos = new Float32Array(3 * V), uvM = new Float32Array(2 * V), uvG = new Float32Array(2 * V), kc = new Float32Array(3 * V).fill(1), gc = new Float32Array(2 * V);
+  for (let bb = 0; bb < M; bb++) for (let a = 0; a < M; a++) {
+    const v = bb * M + a, u = a / (M - 1), w = bb / (M - 1);
+    const [mu, mv] = tiles.uv(b.s + w * (b.n - b.s), b.w + u * (b.e - b.w));
+    uvM[2 * v] = mu; uvM[2 * v + 1] = mv; uvG[2 * v] = u; uvG[2 * v + 1] = w; gc[2 * v] = u * g.nx - 0.5; gc[2 * v + 1] = w * g.ny - 0.5;
+    pos[3 * v] = sheet.P0[2 * v]; pos[3 * v + 1] = sheet.P0[2 * v + 1];
+  }
+  const idx = []; for (let t = 0; t < sheet.ta.length; t++) idx.push(sheet.ta[t], sheet.tb[t], sheet.tc[t]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uvMap', new THREE.BufferAttribute(uvM, 2));
+  geo.setAttribute('uvGrid', new THREE.BufferAttribute(uvG, 2)); geo.setAttribute('kcol', new THREE.BufferAttribute(kc, 3)); geo.setIndex(idx);
+  const mesh = new THREE.Mesh(geo, mapMat); mesh.frustumCulled = false; mapScene.add(mesh);
+  const keepQ = MAP && MAP.M === M ? MAP.Q : null;
+  MAP = { M, V, Wm, Hm, key, sheet, geo, mesh, gc, Q: keepQ || Float32Array.from(sheet.P0), T: Float32Array.from(sheet.P0), iterMs: 0 };
+  fitMap(Wm / 2, Hm / 2, 0, 0, false);
+}
+function updateMapField() {
+  const g = S.grid, { sheet, gc, V } = MAP, nv = new Float32Array(V), kc = MAP.geo.attributes.kcol.array;
+  for (let v = 0; v < V; v++) {
+    nv[v] = bilinear(F.n, F.nx, F.ny, gc[2 * v], gc[2 * v + 1]);
+    const c = divColor(bilinear(F.K, F.nx, F.ny, gc[2 * v], gc[2 * v + 1]) / F.kScale); kc[3 * v] = c[0]; kc[3 * v + 1] = c[1]; kc[3 * v + 2] = c[2];
+  }
+  MAP.geo.attributes.kcol.needsUpdate = true;
+  setSheetIndex(sheet, nv, S.alpha);
+  // time-map targets: keep bearing from origin, radius = optical distance (metres x n), so 1 min = M_PER_MIN m
+  const O = restOf(S.origin), T = MAP.T;
+  for (let v = 0; v < V; v++) {
+    const x = sheet.P0[2 * v] - O[0], y = sheet.P0[2 * v + 1] - O[1], d = Math.hypot(x, y), c = bilinear(F.dist, F.nx, F.ny, gc[2 * v], gc[2 * v + 1]);
+    T[2 * v] = O[0] + (d > 1e-6 ? x / d : 0) * c; T[2 * v + 1] = O[1] + (d > 1e-6 ? y / d : 0) * c;
+  }
+  // congestion overlay from raw r
+  congCanvas.width = g.nx; congCanvas.height = g.ny;
+  const cx = congCanvas.getContext('2d'), im = cx.createImageData(g.nx, g.ny);
+  for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
+    const r = g.r[j * g.nx + i], o = 4 * ((g.ny - 1 - j) * g.nx + i); if (r === null || r === undefined || !Number.isFinite(+r)) continue;
+    const t = clamp((+r - 0.2) / 0.7, 0, 1); // red (stopped) -> amber -> green (free flow)
+    im.data[o] = t < .5 ? 220 : Math.round(220 - (t - .5) * 2 * 180); im.data[o + 1] = t < .5 ? Math.round(40 + t * 2 * 150) : 190; im.data[o + 2] = 50; im.data[o + 3] = Math.round(70 + 185 * (1 - t));
+  }
+  cx.putImageData(im, 0, 0); congTex.needsUpdate = true;
+  if (S.warp === 'time') fitTime();
+}
+function restOf(p) { const b = F.bbox; return [((p.lon - b.w) / (b.e - b.w) - 0.5) * F.Wm, ((p.lat - b.s) / (b.n - b.s) - 0.5) * F.Hm]; }
+function cellRest(k) { const i = k % F.nx, j = (k - i) / F.nx; return [((i + 0.5) / F.nx - 0.5) * F.Wm, ((j + 0.5) / F.ny - 0.5) * F.Hm]; }
+function warpXY(x, y) { // rest metres -> displayed (warped) position
+  const { M, Wm, Hm, Q, sheet } = MAP;
+  const a = clamp((x / Wm + 0.5) * (M - 1), 0, M - 1.0001), b = clamp((y / Hm + 0.5) * (M - 1), 0, M - 1.0001);
+  const a0 = Math.floor(a), b0 = Math.floor(b), u = a - a0, w = b - b0, v = b0 * M + a0, P0 = sheet.P0;
+  const D = (k, c) => Q[2 * k + c] - P0[2 * k + c];
+  const dx = (D(v, 0) * (1 - u) + D(v + 1, 0) * u) * (1 - w) + (D(v + M, 0) * (1 - u) + D(v + M + 1, 0) * u) * w;
+  const dy = (D(v, 1) * (1 - u) + D(v + 1, 1) * u) * (1 - w) + (D(v + M, 1) * (1 - u) + D(v + M + 1, 1) * u) * w;
+  return [x + dx, y + dy];
+}
+function unwarp(X, Y) { // displayed position -> rest metres (barycentric in the warped mesh)
+  const { sheet, Q } = MAP;
+  for (let t = 0; t < sheet.ta.length; t++) {
+    const a = sheet.ta[t], b = sheet.tb[t], c = sheet.tc[t];
+    const x1 = Q[2 * a], y1 = Q[2 * a + 1], x2 = Q[2 * b], y2 = Q[2 * b + 1], x3 = Q[2 * c], y3 = Q[2 * c + 1];
+    const den = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3); if (Math.abs(den) < 1e-9) continue;
+    const l1 = ((y2 - y3) * (X - x3) + (x3 - x2) * (Y - y3)) / den, l2 = ((y3 - y1) * (X - x3) + (x1 - x3) * (Y - y3)) / den, l3 = 1 - l1 - l2;
+    if (l1 >= -1e-6 && l2 >= -1e-6 && l3 >= -1e-6) {
+      const P0 = sheet.P0; return [l1 * P0[2 * a] + l2 * P0[2 * b] + l3 * P0[2 * c], l1 * P0[2 * a + 1] + l2 * P0[2 * b + 1] + l3 * P0[2 * c + 1]];
+    }
+  }
+  return null;
+}
+function fillLines(obj, polylines, segs = true) {
+  const arr = obj.geometry.attributes.position.array; let m = 0;
+  for (const pl of polylines) {
+    for (let k = 0; k < pl.length; k++) {
+      if (m + 6 > LMAX * 3) break;
+      const [x, y] = warpXY(pl[k][0], pl[k][1]);
+      if (segs && k > 0 && k < pl.length - 1) { arr[m++] = x; arr[m++] = y; arr[m++] = 1; }
+      arr[m++] = x; arr[m++] = y; arr[m++] = 1;
+    }
+  }
+  obj.geometry.setDrawRange(0, m / 3); obj.geometry.attributes.position.needsUpdate = true;
+}
+const straightPts = (A, B, n = 24) => Array.from({ length: n + 1 }, (_, k) => [A[0] + (B[0] - A[0]) * k / n, A[1] + (B[1] - A[1]) * k / n]);
+function stepMap() {
+  const { sheet, Q, T, V } = MAP, P = sheet.P, P0 = sheet.P0;
+  // elastic solver under a time budget; adaptive resolution
+  const t0 = performance.now(); let it = 0;
+  while (it < 40 && performance.now() - t0 < 9) { relaxSheet(sheet, 1); it++; }
+  const per = (performance.now() - t0) / it; MAP.iterMs = MAP.iterMs ? MAP.iterMs * 0.9 + per * 0.1 : per;
+  if (MAP.iterMs > 4 && MAP.M > 40 && !MAP.downsized) { MAP.downsized = true; buildMap(MAP.M > 60 ? 56 : 40); updateMapField(); return; }
+  const tgt = S.warp === 'time' ? T : P, k = 0.12;
+  for (let i = 0; i < 2 * V; i++) Q[i] += (tgt[i] - Q[i]) * k;
+  const pos = MAP.geo.attributes.position.array;
+  for (let v = 0; v < V; v++) { pos[3 * v] = Q[2 * v]; pos[3 * v + 1] = Q[2 * v + 1]; }
+  MAP.geo.attributes.position.needsUpdate = true;
+  // overlays in warped coordinates
+  const vis = S.showGeo; mapLines.fan.visible = mapLines.straight.visible = vis;
+  const O = cellRest(F.src);
+  if (vis) {
+    fillLines(mapLines.fan, F.paths.map(p => p.map(cellRest)));
+    fillLines(mapLines.straight, F.targets.map(t => straightPts(O, cellRest(t))));
+  }
+  mapLines.trip.visible = !!F.trip;
+  if (F.trip) fillLines(mapLines.trip, [F.trip.path.map(cellRest)], false);
+  const s = 9 / mapCam.zoom * (F.Hm / 6000) * (800 / Math.max(innerHeight, 400));
+  const o = warpXY(...restOf(S.origin)); mapO.position.set(o[0], o[1], 2); mapO.scale.setScalar(s * 6);
+  mapD.visible = !!S.dest; if (S.dest) { const d = warpXY(...restOf(S.dest)); mapD.position.set(d[0], d[1], 2); mapD.scale.setScalar(s * 6); }
+}
+let mapView = { h: 1 };
+function resizeMapCam() {
+  const A = innerWidth / innerHeight, h = F ? Math.max(F.Hm, F.Wm / A) * 1.12 : 7000;
+  mapView.h = h; Object.assign(mapCam, { left: -h * A / 2, right: h * A / 2, top: h / 2, bottom: -h / 2 }); mapCam.updateProjectionMatrix();
+}
+let tween = null;
+function fitMap(ex, ey, cx, cy, anim = true) {
+  resizeMapCam(); const A = innerWidth / innerHeight, z = Math.min(mapView.h / (2 * ey * 1.05), mapView.h * A / (2 * ex * 1.05));
+  const to = { z: clamp(z, mapCtl.minZoom, mapCtl.maxZoom), x: cx, y: cy };
+  if (!anim) { mapCam.zoom = to.z; mapCam.position.set(cx, cy, 10); mapCtl.target.set(cx, cy, 0); mapCam.updateProjectionMatrix(); return; }
+  tween = { t0: performance.now(), from: { z: mapCam.zoom, x: mapCtl.target.x, y: mapCtl.target.y }, to };
+}
+function fitTime() {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; const T = MAP.T;
+  for (let v = 0; v < MAP.V; v++) { x0 = Math.min(x0, T[2 * v]); x1 = Math.max(x1, T[2 * v]); y0 = Math.min(y0, T[2 * v + 1]); y1 = Math.max(y1, T[2 * v + 1]); }
+  fitMap((x1 - x0) / 2, (y1 - y0) / 2, (x0 + x1) / 2, (y0 + y1) / 2);
+}
+function stepTween(now) {
+  if (!tween) return; const u = clamp((now - tween.t0) / 700, 0, 1), e = u * u * (3 - 2 * u), f = tween.from, t = tween.to;
+  mapCam.zoom = f.z + (t.z - f.z) * e; const x = f.x + (t.x - f.x) * e, y = f.y + (t.y - f.y) * e;
+  mapCam.position.set(x, y, 10); mapCtl.target.set(x, y, 0); mapCam.updateProjectionMatrix(); if (u >= 1) tween = null;
+}
+let lastScale = 0;
+function updateScale(now) {
+  if (now - lastScale < 250) return; lastScale = now;
+  if (S.view !== 'map') { $('scale').style.display = 'none'; return; }
+  $('scale').style.display = '';
+  const pxPerM = innerHeight * mapCam.zoom / mapView.h, cmPx = 96 / 2.54, min = cmPx / pxPerM / M_PER_MIN;
+  $('scaletxt').textContent = `1 cm ≈ ${min < 1 ? min.toFixed(2) : min.toFixed(1)} min` + (S.warp === 'time' ? ' from origin' : ' at free flow');
+}
+
+// ---------- 3D RUBBER SHEET ----------
+const scene3 = new THREE.Scene(); scene3.background = new THREE.Color(0x0b0e14);
+const cam3 = new THREE.PerspectiveCamera(50, 1, 0.1, 200); cam3.position.set(0, 9, 10);
+const ctl3 = new OrbitControls(cam3, renderer.domElement); ctl3.enableDamping = true; ctl3.target.set(0, -0.8, 0); ctl3.maxPolarAngle = Math.PI * 0.49; ctl3.enabled = false;
+scene3.add(new THREE.AmbientLight(0xffffff, 0.55)); const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.position.set(3, 8, 5); scene3.add(sun);
+const lines3 = { fan: mkLines(0xffb347, 0.95), straight: mkLines(0xffffff, 0.22), trip: mkLines(0x22d3ee, 1, false) };
+Object.values(lines3).forEach(o => scene3.add(o));
+const o3 = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), new THREE.MeshBasicMaterial({ color: 0x22c55e })), d3 = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff3fa4 }));
+scene3.add(o3, d3);
+const h3 = nv => -S.depth * (nv - 1) * 0.6;
+function build3D() {
+  const { nx, ny } = F, W = 10 * F.Wm / Math.max(F.Wm, F.Hm), H = 10 * F.Hm / Math.max(F.Wm, F.Hm);
+  if (SHEET3) { scene3.remove(SHEET3.mesh, SHEET3.wire); SHEET3.geo.dispose(); }
+  const geo = new THREE.BufferGeometry(), pos = new Float32Array(nx * ny * 3), col = new Float32Array(nx * ny * 3), idx = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i; pos[3 * k] = ((i + 0.5) / nx - 0.5) * W; pos[3 * k + 2] = -((j + 0.5) / ny - 0.5) * H;
+    if (i < nx - 1 && j < ny - 1) idx.push(k, k + 1, k + nx + 1, k, k + nx + 1, k + nx);
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(idx);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ wireframe: true, color: 0x000000, transparent: true, opacity: 0.1 }));
+  scene3.add(mesh, wire); SHEET3 = { nx, ny, W, H, geo, mesh, wire };
+}
+function to3(ci, cj, lift = 0.04) { const { W, H } = SHEET3; return [((ci + 0.5) / F.nx - 0.5) * W, h3(bilinear(F.n, F.nx, F.ny, ci, cj)) + lift, -((cj + 0.5) / F.ny - 0.5) * H]; }
+function fill3(obj, polys, segs = true) { // polys: arrays of [ci, cj]; subdivide so lines hug the surface
+  const arr = obj.geometry.attributes.position.array; let m = 0;
+  const put = p => { arr[m++] = p[0]; arr[m++] = p[1]; arr[m++] = p[2]; };
+  for (const pl of polys) for (let k = 0; k + 1 < pl.length && m + 60 < LMAX * 3; k++) {
+    for (let s = 0; s < 4; s++) {
+      const a = to3(pl[k][0] + (pl[k + 1][0] - pl[k][0]) * s / 4, pl[k][1] + (pl[k + 1][1] - pl[k][1]) * s / 4);
+      const b = to3(pl[k][0] + (pl[k + 1][0] - pl[k][0]) * (s + 1) / 4, pl[k][1] + (pl[k + 1][1] - pl[k][1]) * (s + 1) / 4);
+      if (segs) { put(a); put(b); } else { if (k === 0 && s === 0) put(a); put(b); }
+    }
+  }
+  obj.geometry.setDrawRange(0, m / 3); obj.geometry.attributes.position.needsUpdate = true;
+}
+function update3D() {
+  if (!SHEET3 || SHEET3.nx !== F.nx || SHEET3.ny !== F.ny) build3D();
+  const pos = SHEET3.geo.attributes.position.array, col = SHEET3.geo.attributes.color.array;
+  for (let k = 0; k < F.n.length; k++) { pos[3 * k + 1] = h3(F.n[k]); const c = divColor(F.K[k] / F.kScale); col.set(c, 3 * k); }
+  SHEET3.geo.attributes.position.needsUpdate = SHEET3.geo.attributes.color.needsUpdate = true; SHEET3.geo.computeVertexNormals();
+  const cc = k => [k % F.nx, Math.floor(k / F.nx)], O = cc(F.src);
+  lines3.fan.visible = lines3.straight.visible = S.showGeo;
+  fill3(lines3.fan, F.paths.map(p => p.map(cc)));
+  fill3(lines3.straight, F.targets.map(t => [O, cc(t)]));
+  lines3.trip.visible = !!F.trip; if (F.trip) fill3(lines3.trip, [F.trip.path.map(cc)], false);
+  o3.position.set(...to3(...O, 0.1));
+  d3.visible = !!F.trip; if (F.trip) d3.position.set(...to3(...cc(F.trip.cell), 0.1));
+}
+
+// ---------- 2D GEODESICS (top-down) ----------
+const c2d = $('c2d'), g2 = c2d.getContext('2d'); let fit2 = null;
+function draw2D() {
+  const dpr = Math.min(devicePixelRatio, 2), Wc = innerWidth, Hc = innerHeight;
+  c2d.width = Wc * dpr; c2d.height = Hc * dpr; g2.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g2.fillStyle = '#0b0e14'; g2.fillRect(0, 0, Wc, Hc);
+  const top = $('readout').getBoundingClientRect().bottom + 6, bot = Hc - ($('bar').offsetHeight + 8), availH = bot - top, availW = Wc - 12;
+  const sc = Math.min(availW / F.Wm, availH / F.Hm), rw = F.Wm * sc, rh = F.Hm * sc, rx = (Wc - rw) / 2, ry = top + (availH - rh) / 2;
+  fit2 = { rx, ry, rw, rh };
+  const off = document.createElement('canvas'); off.width = F.nx; off.height = F.ny;
+  const oc = off.getContext('2d'), im = oc.createImageData(F.nx, F.ny);
+  for (let j = 0; j < F.ny; j++) for (let i = 0; i < F.nx; i++) {
+    const c = divColor(F.K[j * F.nx + i] / F.kScale), o = 4 * ((F.ny - 1 - j) * F.nx + i), road = F.known[j * F.nx + i];
+    im.data[o] = c[0] * 255; im.data[o + 1] = c[1] * 255; im.data[o + 2] = c[2] * 255; im.data[o + 3] = road ? 255 : 150;
+  }
+  oc.putImageData(im, 0, 0); g2.imageSmoothingEnabled = true; g2.drawImage(off, rx, ry, rw, rh);
+  const P = k => { const i = k % F.nx, j = (k - i) / F.nx; return [rx + (i + 0.5) / F.nx * rw, ry + (1 - (j + 0.5) / F.ny) * rh]; };
+  const poly = (pts, col, w, dash = []) => { g2.strokeStyle = col; g2.lineWidth = w; g2.setLineDash(dash); g2.beginPath(); pts.forEach((p, i) => i ? g2.lineTo(...p) : g2.moveTo(...p)); g2.stroke(); g2.setLineDash([]); };
+  const O = P(F.src);
+  if (S.showGeo) {
+    F.targets.forEach(t => poly([O, P(t)], 'rgba(20,24,34,.45)', 1, [4, 4]));
+    F.paths.forEach(p => poly(p.map(P), '#ff8c00', 1.8));
+  }
+  if (F.trip) poly(F.trip.path.map(P), '#00b8d9', 3);
+  g2.font = '11px system-ui'; g2.fillStyle = 'rgba(20,24,34,.8)';
+  for (const [name, pts] of Object.entries(SIM_CORRIDORS)) {
+    const q = pts[1], [ci, cj] = latLonToCell(S.grid, { lat: q[0], lon: q[1] }); g2.fillText(name, rx + (ci + 0.5) / F.nx * rw + 4, ry + (1 - (cj + 0.5) / F.ny) * rh - 4);
+  }
+  const ring = (p, c) => { g2.fillStyle = c; g2.beginPath(); g2.arc(p[0], p[1], 7, 0, 7); g2.fill(); g2.strokeStyle = '#fff'; g2.lineWidth = 2; g2.stroke(); };
+  ring(O, '#16a34a'); if (F.trip) ring(P(F.trip.cell), '#db2777');
+}
+
+// ---------- readout ----------
+function updateReadout() {
+  const live = S.source === 'live';
+  $('badge').className = 'badge ' + (live ? 'live' : 'sim'); $('badge').textContent = live ? 'LIVE' : 'SIM';
+  $('ts').textContent = live ? (S.grid.sampledAt ? new Date(S.grid.sampledAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '') : 'sim ' + fmtH(S.hour);
+  $('stats').textContent = `mean n ${F.meanN.toFixed(2)} · max K ${(F.maxK * 1e6).toFixed(2)} km⁻² · ${S.view === 'map' ? (S.warp === 'time' ? 'time map' : 'elastic sheet') : S.view === '3d' ? 'rubber sheet' : 'geodesics'}`;
+  const t = F.trip;
+  $('trip').innerHTML = t ? `Origin → dest <b>${t.geo.toFixed(1)} min</b> <span class="mut">(straight line ${t.straight.toFixed(1)} · free flow ${t.free.toFixed(1)})</span>` : '<span class="mut">Tap to set a destination</span>';
+  $('tlabel').textContent = live ? (S.follow ? 'live' : 'history') : fmtH(S.hour);
+}
+
+// ---------- input ----------
+function setNote(s) { $('note').textContent = s; }
+function handleTap(sx, sy) {
+  if (!F) return; let ll = null;
+  if (S.view === 'map') {
+    const v = new THREE.Vector3(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1, 0).unproject(mapCam), r = unwarp(v.x, v.y);
+    if (r) { const b = F.bbox; ll = { lon: b.w + (r[0] / F.Wm + 0.5) * (b.e - b.w), lat: b.s + (r[1] / F.Hm + 0.5) * (b.n - b.s) }; }
+  } else if (S.view === '3d' && SHEET3) {
+    const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1), cam3);
+    const hit = rc.intersectObject(SHEET3.mesh)[0];
+    if (hit) ll = cellToLatLon(S.grid, (hit.point.x / SHEET3.W + 0.5) * F.nx - 0.5, (-hit.point.z / SHEET3.H + 0.5) * F.ny - 0.5);
+  } else if (fit2) {
+    const u = (sx - fit2.rx) / fit2.rw, w = 1 - (sy - fit2.ry) / fit2.rh;
+    if (u >= 0 && u <= 1 && w >= 0 && w <= 1) ll = cellToLatLon(S.grid, u * F.nx - 0.5, w * F.ny - 0.5);
+  }
+  if (!ll) return;
+  if (S.tap === 'origin') S.origin = ll; else S.dest = ll;
+  recompute();
+}
+for (const el of [$('gl'), c2d]) {
+  const ptrs = new Map(); let start = null;
+  el.addEventListener('pointerdown', e => { ptrs.set(e.pointerId, 1); start = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
+  el.addEventListener('pointerup', e => {
+    ptrs.delete(e.pointerId);
+    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8 && performance.now() - start.t < 400) handleTap(e.clientX, e.clientY);
+    start = null;
+  });
+  el.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); start = null; });
+}
+function setView(v) {
+  S.view = v; ['Map', '3d', 'Geo'].forEach(n => $('v' + n).classList.toggle('on', 'v' + n === 'v' + (v === 'map' ? 'Map' : v === '3d' ? '3d' : 'Geo')));
+  mapCtl.enabled = v === 'map'; ctl3.enabled = v === '3d';
+  $('gl').style.display = v === 'geo' ? 'none' : ''; c2d.style.display = v === 'geo' ? 'block' : 'none';
+  $('attr').style.display = v === 'map' ? '' : 'none'; $('warp').disabled = v !== 'map';
+  if (F) { if (v === '3d') update3D(); if (v === 'geo') draw2D(); updateReadout(); }
+  lastScale = 0;
+}
+$('vMap').onclick = () => setView('map'); $('v3d').onclick = () => setView('3d'); $('vGeo').onclick = () => setView('geo');
+$('warp').onclick = () => {
+  S.warp = S.warp === 'elastic' ? 'time' : 'elastic'; $('warp').textContent = S.warp === 'time' ? 'Time map' : 'Elastic'; $('warp').classList.toggle('on', S.warp === 'time');
+  if (S.warp === 'time') { S.tap = 'origin'; fitTime(); } else { S.tap = 'dest'; fitMap(F.Wm / 2, F.Hm / 2, 0, 0); }
+  $('tap').textContent = 'Tap: ' + (S.tap === 'origin' ? 'origin' : 'dest'); updateReadout(); lastScale = 0;
+};
+$('tap').onclick = () => { S.tap = S.tap === 'origin' ? 'dest' : 'origin'; $('tap').textContent = 'Tap: ' + (S.tap === 'origin' ? 'origin' : 'dest'); };
+$('gear').onclick = () => { $('settings').classList.toggle('open'); $('gear').classList.toggle('on'); };
+const bindRange = (id, key, fmt, fn) => $(id).addEventListener('input', e => { S[key] = +e.target.value; $(id + 'V').textContent = fmt(S[key]); fn(); });
+bindRange('sigma', 'sigma', v => v.toFixed(1), recompute);
+bindRange('alpha', 'alpha', v => v.toFixed(2), recompute);
+bindRange('depth', 'depth', v => v.toFixed(2), () => { if (S.view === '3d') update3D(); });
+const tog = (id, key, fn) => $(id).onclick = () => { S[key] = !S[key]; $(id).classList.toggle('on', S[key]); fn && fn(); };
+tog('tK', 'showK', () => mapMat.uniforms.kOn.value = +S.showK); tog('tCong', 'showCong', () => mapMat.uniforms.congOn.value = +S.showCong);
+tog('tGeo', 'showGeo', () => { if (S.view === '3d') update3D(); if (S.view === 'geo') draw2D(); });
+$('play').onclick = () => {
+  if (S.source === 'live') { S.follow = true; if (hist.length) { $('time').value = hist.length - 1; loadHistory(hist.length - 1); } return; }
+  S.playing = !S.playing; $('play').textContent = S.playing ? '❚❚' : '▶'; $('play').classList.toggle('on', S.playing);
+};
+let histTimer = 0;
+$('time').addEventListener('input', e => {
+  if (S.source === 'sim') { S.hour = +e.target.value; S.playing = false; $('play').textContent = '▶'; $('play').classList.remove('on'); setSim(); }
+  else { const i = +e.target.value; S.follow = i >= hist.length - 1; clearTimeout(histTimer); histTimer = setTimeout(() => loadHistory(i), 200); updateReadout(); }
+});
+$('srcSim').onclick = () => setSource('sim'); $('srcLive').onclick = () => setSource('live');
+$('srcLive').disabled = !hasLive;
+
+// ---------- data sources ----------
+function setSim() { S.grid = { nx: NX, ny: NY, bbox: DEFAULT_BBOX, r: simulateR(NX, NY, DEFAULT_BBOX, S.hour), sampledAt: null }; recompute(); }
+let sb = null, hist = [], channel = null;
+function rowToGrid(row) {
+  let r = row.r, bbox = row.bbox;
+  if (typeof r === 'string') r = r.replace(/[{}]/g, '').split(',').map(s => (s === 'NULL' || s === 'NaN') ? null : +s);
+  if (typeof bbox === 'string') bbox = JSON.parse(bbox);
+  if (!Array.isArray(r) || r.length !== row.nx * row.ny) throw new Error(`row ${row.id}: r has ${r && r.length} values, expected ${row.nx * row.ny}`);
+  return { nx: row.nx, ny: row.ny, bbox: { s: +bbox.s, w: +bbox.w, n: +bbox.n, e: +bbox.e }, r: r.map(v => v === null || v === 'NaN' ? null : +v), sampledAt: row.sampled_at, id: row.id };
+}
+async function fetchRow(id) { const { data, error } = await sb.from(CONFIG.TABLE).select('*').eq('id', id).single(); if (error) throw error; return data; }
+async function loadHistory(i) {
+  const h = hist[i]; if (!h) return;
+  try { S.grid = rowToGrid(await fetchRow(h.id)); recompute(); } catch (e) { setNote('History fetch failed: ' + e.message); }
+}
+async function startLive() {
+  setNote('Connecting to Supabase…');
+  if (!sb) { const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2'); sb = createClient(SB_URL, SB_KEY); }
+  const { data, error } = await sb.from(CONFIG.TABLE).select('*').order('sampled_at', { ascending: false }).limit(1);
+  if (error) throw error; if (!data.length) throw new Error('traffic_grid is empty');
+  S.grid = rowToGrid(data[0]); S.follow = true; recompute();
+  const since = new Date(Date.now() - 24 * 3600e3).toISOString();
+  const hr = await sb.from(CONFIG.TABLE).select('id,sampled_at').gte('sampled_at', since).order('sampled_at', { ascending: true });
+  hist = hr.data || []; const tl = $('time'); tl.min = 0; tl.max = Math.max(0, hist.length - 1); tl.step = 1; tl.value = tl.max;
+  if (!channel) channel = sb.channel('traffic_grid_inserts').on('postgres_changes', { event: 'INSERT', schema: 'public', table: CONFIG.TABLE }, async pl => {
+    try {
+      let row = pl.new; if (!row.r || !row.nx) row = await fetchRow(row.id);
+      hist.push({ id: row.id, sampled_at: row.sampled_at }); $('time').max = hist.length - 1;
+      if (S.follow && S.source === 'live') { $('time').value = hist.length - 1; S.grid = rowToGrid(row); recompute(); }
+    } catch (e) { setNote('Realtime row failed: ' + e.message); }
+  }).subscribe(st => setNote('Realtime: ' + st.toLowerCase()));
+}
+async function setSource(src) {
+  S.source = src; $('srcSim').classList.toggle('on', src === 'sim'); $('srcLive').classList.toggle('on', src === 'live');
+  S.playing = false; $('play').textContent = src === 'live' ? '●' : '▶'; $('play').classList.remove('on');
+  if (src === 'sim') { const tl = $('time'); tl.min = 0; tl.max = 24; tl.step = 0.05; tl.value = S.hour; setNote(hasLive ? '' : 'Live mode: set SUPABASE_URL and SUPABASE_ANON_KEY in CONFIG or the URL.'); setSim(); return; }
+  try { await startLive(); } catch (e) { setNote('Live failed (' + (e.message || e) + '); showing simulation.'); S.source = 'sim'; setSource('sim'); }
+}
+
+// ---------- loop ----------
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false); cam3.aspect = innerWidth / innerHeight; cam3.updateProjectionMatrix(); resizeMapCam();
+  const k3 = Math.max(1, 0.8 / cam3.aspect); cam3.position.set(0, 8 * k3, 9 * k3);
+  document.documentElement.style.setProperty('--barh', $('bar').offsetHeight + 'px');
+  if (S.view === 'geo' && F) draw2D();
+}
+addEventListener('resize', resize);
+let last = performance.now(), lastSim = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (S.playing && S.source === 'sim') {
+    S.hour = (S.hour + dt * 1.2) % 24; $('time').value = S.hour; $('tlabel').textContent = fmtH(S.hour);
+    if (now - lastSim > 220) { lastSim = now; setSim(); }
+  }
+  if (MAP && S.view === 'map') { stepTween(now); stepMap(); mapCtl.update(); renderer.render(mapScene, mapCam); }
+  else if (S.view === '3d' && SHEET3) { ctl3.update(); renderer.render(scene3, cam3); }
+  updateScale(now);
+  requestAnimationFrame(frame);
+}
+resize(); setView('map');
+if (qs.get('hour')) { S.hour = +qs.get('hour'); $('time').value = S.hour; }
+setSource(S.source).then(() => {
+  resize(); requestAnimationFrame(frame);
+  if (['3d', 'geo'].includes(qs.get('view'))) setView(qs.get('view'));
+  if (qs.get('warp') === 'time') $('warp').onclick();
+  if (qs.get('play') === '1') $('play').onclick();
+  if (qs.get('overlays') === '0') { $('tK').onclick(); $('tCong').onclick(); $('tGeo').onclick(); }
+});
+window.__tc = { S, get F() { return F; }, get MAP() { return MAP; } };
+</script>
+</body>
+</html>
