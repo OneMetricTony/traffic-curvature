@@ -921,7 +921,7 @@ let VW = innerWidth, VH = innerHeight, dark = false, tiles = null, tween = null;
 const TAN = Math.tan(15 * Math.PI / 180);
 const pxPerM = () => VH / (2 * ctl.getDistance() * TAN);
 function placeCam(x, y, d, p) { ctl.target.set(x, y, 0); cam.position.set(x, y - d * Math.sin(p), d * Math.cos(p)); cam.lookAt(ctl.target); }
-function flyTo(to, ms = 650) { tween = { t0: performance.now(), ms, from: { x: ctl.target.x, y: ctl.target.y, d: ctl.getDistance(), p: ctl.getPolarAngle() }, to }; }
+function flyTo(to, ms = 650) { ctl.update(); tween = { t0: performance.now(), ms, from: { x: ctl.target.x, y: ctl.target.y, d: ctl.getDistance(), p: ctl.getPolarAngle() }, to }; }
 function stepTween(now) {
   if (!tween) return; const u = clamp((now - tween.t0) / tween.ms, 0, 1), e = u * u * (3 - 2 * u), f = tween.from, t = tween.to, L = k => f[k] + ((t[k] ?? f[k]) - f[k]) * e;
   placeCam(L('x'), L('y'), L('d'), L('p')); if (u >= 1) tween = null;
