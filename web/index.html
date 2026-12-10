@@ -156,7 +156,7 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
 <div id="toast"></div>
 
 <div id="fabs">
-  <button id="tiltBtn" class="fab float" aria-label="Tilt the map to see traffic hills">3D</button>
+  <button id="tiltBtn" class="fab float" aria-label="Tilt the map to see slow areas in 3D">3D</button>
   <button id="locBtn" class="fab float" aria-label="Show where I am"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
 </div>
 <div id="attr"></div>
@@ -257,14 +257,14 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
   <div id="introBox">
     <div id="slides">
       <div class="slide">
-        <svg viewBox="0 0 300 150"><rect x="40" y="62" width="220" height="14" rx="7" fill="#2E9E4F"/><rect x="118" y="62" width="64" height="14" fill="#F9A825"/><rect x="140" y="62" width="34" height="14" fill="#B71C1C"/><rect x="143" y="30" width="14" height="46" rx="7" fill="#2E9E4F" opacity=".5"/><rect x="143" y="76" width="14" height="50" rx="7" fill="#EF6C00" opacity=".8"/><circle cx="70" cy="69" r="4" fill="#fff"/><circle cx="96" cy="69" r="4" fill="#fff"/><circle cx="150" cy="69" r="4" fill="#fff"/><circle cx="160" cy="69" r="4" fill="#fff"/></svg>
+        <svg viewBox="0 0 300 150"><path d="M30 134 L270 134" stroke="#5f6876" stroke-width="2"/><g fill="#2E7D32"><rect x="40" y="118" width="26" height="16" rx="2"/><rect x="234" y="114" width="26" height="20" rx="2"/></g><g fill="#F9A825"><rect x="74" y="100" width="26" height="34" rx="2"/><rect x="200" y="104" width="26" height="30" rx="2"/></g><g fill="#EF6C00"><rect x="108" y="76" width="26" height="58" rx="2"/><rect x="166" y="84" width="26" height="50" rx="2"/></g><rect x="137" y="48" width="26" height="86" rx="2" fill="#C62828"/></svg>
         <h2>Live traffic, downtown Toronto</h2>
         <p>Green roads are moving normally. Yellow, orange and red mean slower than usual. It updates by itself every few minutes.</p>
       </div>
       <div class="slide">
         <svg viewBox="0 0 300 150"><path d="M30 120 L110 118 Q150 30 190 118 L270 120" fill="none" stroke="#5f6876" stroke-width="2"/><path d="M110 118 Q150 30 190 118 Z" fill="#EF6C00" opacity=".75"/><path d="M135 84 Q150 52 165 84 Z" fill="#B71C1C"/><path d="M30 134 L270 134" stroke="#5f6876" stroke-width="1" opacity=".5"/><text x="150" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="#5f6876">slow traffic = a hill</text><path d="M232 60 l0 34 M222 72 l10 -12 l10 12" fill="none" stroke="#1a73e8" stroke-width="3" stroke-linecap="round"/><path d="M250 60 l0 34 M240 72 l10 -12 l10 12" fill="none" stroke="#1a73e8" stroke-width="3" stroke-linecap="round"/></svg>
-        <h2>Tilt to see traffic hills</h2>
-        <p>Drag up with two fingers, or tap 3D. Slow areas rise into hills: the taller and redder the hill, the longer it takes to get across.</p>
+        <h2>Tilt for a 3D view</h2>
+        <p>Drag up with two fingers, or tap 3D. Slow areas stand taller: the taller and redder, the longer it takes to get through.</p>
       </div>
       <div class="slide">
         <svg viewBox="0 0 300 150"><circle cx="80" cy="100" r="62" fill="none" stroke="#5b6ee1" stroke-width="2" opacity=".35"/><circle cx="80" cy="100" r="34" fill="none" stroke="#5b6ee1" stroke-width="2" opacity=".6"/><path d="M80 100 C120 96 130 50 180 60 S230 44 244 40" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/><path d="M80 100 C120 96 130 50 180 60 S230 44 244 40" fill="none" stroke="#1a73e8" stroke-width="6" stroke-linecap="round"/><circle cx="80" cy="100" r="8" fill="#1a73e8" stroke="#fff" stroke-width="3"/><circle cx="244" cy="40" r="8" fill="#d81b60" stroke="#fff" stroke-width="3"/><rect x="150" y="84" width="46" height="6" rx="3" fill="#d32f2f"/></svg>
@@ -290,9 +290,10 @@ const CONFIG = { SUPABASE_URL: 'https://yrwtfiswbqcgiwcpvbbn.supabase.co', SUPAB
 // Raster basemaps (CORS-enabled, warping allowed). Default 'auto' = CARTO light/dark without labels (no key needed, checked 2026-12-10);
 // our own labels are drawn on top so they stay readable. ?tiles=osm|carto|esri switch provider. Never Google tiles (their terms forbid warping).
 const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>', CARTO_ATTR = OSM_ATTR + ' © <a href="https://carto.com/attributions" target="_blank">CARTO</a>';
+const ESRI_ATTR = 'Map © Esri, HERE, Garmin, © OpenStreetMap contributors'; // CARTO no-label tiles came back watermarked "API KEY REQUIRED" (2026-12-10)
 const TILE_SOURCES = {
-  light: { url: (z, x, y) => `https://${'abcd'[(x + y) % 4]}.basemaps.cartocdn.com/light_nolabels/${z}/${x}/${y}.png`, attr: CARTO_ATTR },
-  dark: { url: (z, x, y) => `https://${'abcd'[(x + y) % 4]}.basemaps.cartocdn.com/dark_nolabels/${z}/${x}/${y}.png`, attr: CARTO_ATTR },
+  light: { url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/${z}/${y}/${x}`, attr: ESRI_ATTR },
+  dark: { url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${y}/${x}`, attr: ESRI_ATTR },
   osm: { url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, attr: OSM_ATTR + ' contributors' },
   carto: { url: (z, x, y, k) => `https://${'abcd'[(x + y) % 4]}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png` + (k ? `?api_key=${k}` : ''), attr: CARTO_ATTR },
   esri: { url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`, attr: 'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors' },
@@ -926,7 +927,7 @@ function stepTween(now) {
 }
 const dockH = () => $('tabs').offsetHeight + $('grab').offsetHeight + $('peekrow').offsetHeight;
 function fitAll(anim = true, p) {
-  if (!F) return; const top = 70, bot = dockH() + 10, ppm = Math.min((VH - top - bot) / (F.Hm * 1.04), (VW - 8) / (F.Wm * 1.04)), to = { x: 0, y: -(bot - top) / 2 / ppm, d: VH / (2 * TAN * ppm), p: p ?? 0.001 };
+  if (!F) return; const top = 70, bot = dockH() + 10, ppm = Math.min((VH - top - bot) / (F.Hm * 1.04), (VW - 8) / (F.Wm * 1.04)) * 1.5, to = { x: 0, y: -(bot - top) / 2 / ppm, d: VH / (2 * TAN * ppm), p: p ?? 0.001 };
   if (anim) flyTo(to); else placeCam(to.x, to.y, to.d, to.p);
 }
 function loadTiles(b) {
@@ -1042,13 +1043,13 @@ function drawOverlay(now) {
   // route: thick blue with a white edge
   if (ROUTE) for (const leg of ROUTE.legs) { const pts = leg.pts.map(p => R(p[0], p[1])); line(pts, 10, '#fff'); line(pts, 6, '#1a73e8'); }
   // transit: small red dots with fading tails, route numbers when zoomed in
-  if (S.showTtc) for (const v of TT.veh.values()) {
+  const TTCC = dark ? '#9fb3c8' : '#455a64'; if (S.showTtc) for (const v of TT.veh.values()) {
     const u = clamp((now - v.t0) / 30000, 0, 1), lat = v.flat + (v.lat - v.flat) * u, lon = v.flon + (v.lon - v.flon) * u; v.clat = lat; v.clon = lon;
     if (!inBox(lat, lon)) continue; const p = LL(lat, lon); if (p[0] < -20 || p[1] < -20 || p[0] > VW + 20 || p[1] > VH + 20) continue;
     const tr = v.trail.filter(q => inBox(q[0], q[1])).map(q => LL(q[0], q[1])); tr.push(p);
-    for (let k = 0; k + 1 < tr.length; k++) { g2.globalAlpha = 0.5 * (k + 1) / tr.length; line([tr[k], tr[k + 1]], 2.5, '#DA251D'); } g2.globalAlpha = 1;
+    for (let k = 0; k + 1 < tr.length; k++) { g2.globalAlpha = 0.5 * (k + 1) / tr.length; line([tr[k], tr[k + 1]], 2, TTCC); } g2.globalAlpha = 1;
     if (ppm > 0.16) { drawBadge(g2, p[0], p[1], v.route, '#DA251D'); HIT.push({ sx: p[0], sy: p[1], r: 14, type: 'ttc', v }); }
-    else { g2.beginPath(); g2.arc(p[0], p[1], 4, 0, 7); g2.fillStyle = '#DA251D'; g2.fill(); g2.lineWidth = 1.5; g2.strokeStyle = '#fff'; g2.stroke(); HIT.push({ sx: p[0], sy: p[1], r: 8, type: 'ttc', v }); }
+    else { g2.beginPath(); g2.arc(p[0], p[1], 3.5, 0, 7); g2.fillStyle = TTCC; g2.fill(); g2.lineWidth = 1.5; g2.strokeStyle = '#fff'; g2.stroke(); HIT.push({ sx: p[0], sy: p[1], r: 2, type: 'ttc', v }); }
   }
   // road problems, grouped when they crowd
   for (const c of getClusters(ppm)) {
@@ -1183,7 +1184,7 @@ function tapLL(sx, sy) {
 }
 function pickFeature(sx, sy) {
   let best = null, bd = Infinity;
-  for (const h of HIT) { const d = Math.hypot(sx - h.sx, sy - h.sy); if (d < Math.max(h.r + 8, 24) && d - (h.type === 'ttc' ? -6 : 0) < bd) { bd = d; best = h; } }
+  for (const h of HIT) { const d = Math.hypot(sx - h.sx, sy - h.sy); if (d < (h.type === 'ttc' ? h.r + 8 : Math.max(h.r + 8, 24)) && d < bd) { bd = d; best = h; } }
   if (best) return best;
   for (const c of CLO_SCR) for (let k = 0; k + 1 < c.pts.length; k++) { const a = c.pts[k], b = c.pts[k + 1], vx = b[0] - a[0], vy = b[1] - a[1], t = clamp(((sx - a[0]) * vx + (sy - a[1]) * vy) / (vx * vx + vy * vy || 1), 0, 1);
     if (Math.hypot(sx - a[0] - t * vx, sy - a[1] - t * vy) < 18) return { type: 'event', e: c.e }; }
@@ -1297,7 +1298,7 @@ function buildLegend() {
   const ic = (kind, t) => { const d = el('div', 'lg'), cv = el('canvas'); cv.width = cv.height = 56; const c = cv.getContext('2d'); c.scale(2, 2); if (kind === 'ttc') drawBadge(c, 14, 14, '504', '#DA251D'); else drawIcon(c, kind, 14, 14, 11); d.append(cv, t); L.appendChild(d); };
   const sw = (cls, t) => { const d = el('div', 'lg'); d.append(el('i', cls), t); L.appendChild(d); };
   sw('cl', 'Red line: this stretch of road is closed'); ic('closure', 'Road closed'); ic('roadwork', 'Road work or a closed lane'); ic('crash', 'Crash or hazard'); ic('congestion', 'Slow traffic report (in "Minor reports")');
-  ic('ttc', 'TTC bus or streetcar with its route number (a red dot when zoomed out)'); sw('ln', 'Blue line: quickest way right now'); sw('rg', 'Rings: how many minutes away from your start');
+  ic('ttc', 'TTC bus or streetcar with its route number (a small grey dot with a tail when zoomed out)'); sw('ln', 'Blue line: quickest way right now'); sw('rg', 'Rings: how many minutes away from your start');
   L.appendChild(el('div', 'hint', 'A small number on a symbol means several in the same spot: tap to zoom in. Tap any symbol for details. Tilt the map (two fingers, or 3D) to see slow areas as hills.'));
 }
 const pill = (id, key, fn) => { const e = $(id), set = () => { e.classList.toggle('on', !!S[key]); e.setAttribute('aria-pressed', !!S[key]); }; set(); e.onclick = () => { S[key] = !S[key]; set(); savePrefs(); fn && fn(); }; };
