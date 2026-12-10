@@ -159,6 +159,7 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
 <div id="toast"></div>
 
 <div id="minikey" style="position:fixed;left:8px;bottom:calc(var(--dock,150px) + 22px);z-index:2;background:var(--solid);border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.15);padding:7px 10px;font-size:12px;line-height:1.7;pointer-events:none"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1e8e3e;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px"></span>You are here<br><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#8e7cc3;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px;opacity:.75;width:10px;height:10px"></span>Traffic moving now<br><span style="display:inline-block;width:14px;height:4px;border-radius:2px;background:#1a73e8;vertical-align:3px;margin-right:6px"></span>Drive · <span style="display:inline-block;width:14px;border-top:3px dotted #2E7D32;vertical-align:3px;margin:0 6px 0 2px"></span>Walk</div>
+<button id="brand" aria-label="Parsec: how to use" style="position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:12px;z-index:4;height:40px;padding:0 14px 0 12px;border-radius:12px;background:var(--solid);box-shadow:0 2px 10px rgba(0,0,0,.18);display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--fg)"><span style="width:10px;height:10px;border-radius:50%;background:#8e7cc3"></span>Parsec<span style="font-weight:600;font-size:13px;color:var(--acc);margin-left:4px">How to use</span></button>
 <div id="fabs">
   <button id="tiltBtn" class="fab float" aria-label="Tilt the map to see slow areas in 3D">3D</button>
   <button id="locBtn" class="fab float" aria-label="Show where I am"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
@@ -1415,7 +1416,7 @@ $('aFileIn').onchange = async e => { const f = e.target.files[0]; if (!f) return
   $('introNext').onclick = () => { const i = idx(); if (i >= 2) close(); else sl.scrollTo({ left: (i + 1) * sl.clientWidth, behavior: 'smooth' }); };
   $('introSkip').onclick = close; $('intro').addEventListener('click', e => { if (e.target === $('intro')) close(); });
   const open = () => { $('intro').classList.add('open'); sl.scrollLeft = 0; sync(); };
-  $('helpBtn').onclick = open; if (qs.get('intro') === '1') open(); else if (qs.get('intro') !== '0' && !LS.get('tc_intro_v2', 0)) { introAfter = open; setTimeout(introNow, 8000); } } // first visit only, after the location prompt
+  $('helpBtn').onclick = open; $('brand').onclick = open; if (qs.get('intro') === '1') open(); else if (qs.get('intro') !== '0' && !LS.get('tc_intro_v2', 0)) { introAfter = open; setTimeout(introNow, 8000); } } // first visit only, after the location prompt
 
 // ---------- data sources ----------
 function setNote(s) { $('note').textContent = s ? 'Technical note: ' + s : ''; }
