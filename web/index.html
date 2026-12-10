@@ -158,7 +158,7 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
 <div id="banner" class="float"><span id="bannerTxt"></span><button id="bannerBtn"></button></div>
 <div id="toast"></div>
 
-<div id="minikey" style="position:fixed;left:8px;bottom:calc(var(--dock,150px) + 22px);z-index:2;background:var(--solid);border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.15);padding:7px 10px;font-size:12px;line-height:1.7;pointer-events:none"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px"></span>You<br><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px;opacity:.75;width:10px;height:10px"></span>Traffic moving now<br><span style="display:inline-block;width:14px;height:4px;border-radius:2px;background:#1a73e8;vertical-align:3px;margin-right:6px"></span>Drive · <span style="display:inline-block;width:14px;border-top:3px dotted #2E7D32;vertical-align:3px;margin:0 6px 0 2px"></span>Walk</div>
+<div id="minikey" style="position:fixed;left:8px;bottom:calc(var(--dock,150px) + 22px);z-index:2;background:var(--solid);border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.15);padding:7px 10px;font-size:12px;line-height:1.7;pointer-events:none"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1e8e3e;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px"></span>You are here<br><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px;opacity:.75;width:10px;height:10px"></span>Traffic moving now<br><span style="display:inline-block;width:14px;height:4px;border-radius:2px;background:#1a73e8;vertical-align:3px;margin-right:6px"></span>Drive · <span style="display:inline-block;width:14px;border-top:3px dotted #2E7D32;vertical-align:3px;margin:0 6px 0 2px"></span>Walk</div>
 <div id="fabs">
   <button id="tiltBtn" class="fab float" aria-label="Tilt the map to see slow areas in 3D">3D</button>
   <button id="locBtn" class="fab float" aria-label="Show where I am"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
@@ -266,7 +266,7 @@ input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
         <svg viewBox="0 0 300 150"><path d="M30 134 L270 134" stroke="#5f6876" stroke-width="2"/><g fill="#2E7D32"><rect x="40" y="118" width="26" height="16" rx="2"/><rect x="234" y="114" width="26" height="20" rx="2"/></g><g fill="#F9A825"><rect x="74" y="100" width="26" height="34" rx="2"/><rect x="200" y="104" width="26" height="30" rx="2"/></g><g fill="#EF6C00"><rect x="108" y="76" width="26" height="58" rx="2"/><rect x="166" y="84" width="26" height="50" rx="2"/></g><rect x="137" y="48" width="26" height="86" rx="2" fill="#C62828"/></svg>
         <div style="font-size:13px;font-weight:700;color:var(--acc);letter-spacing:.02em;margin-bottom:2px">Parsec</div>
         <h2>Live Toronto traffic</h2>
-        <p>Your blue dot is you. Tap anywhere to see the drive and walk time there right now, on real roads.</p>
+        <p>The green dot is you. Tap anywhere to see the drive and walk time there right now, on real roads.</p>
         <p style="font-size:13px;color:var(--mut);margin-top:6px">Physics-inspired: traffic is drawn as curved space. Slow streets dilate distance, so a jammed block “feels” longer, the way mass curves spacetime. Tilt to 3D to see the curvature.</p>
       </div>
       <div class="slide">
@@ -1115,7 +1115,12 @@ function drawOverlay(now) {
   if (S.originMode === 'pin' && (S.stops.length || S.pin)) { const p = LL(S.origin.lat, S.origin.lon); pinDot(p, '#22a559'); if (free(p[0], p[1] - 18, 40, 14)) text(p[0], p[1] - 18, 'Start', dark ? '#7be0a3' : '#12773c', '700 12px system-ui,sans-serif'); }
   S.stops.forEach((st, k) => { const p = LL(st.lat, st.lon); pinDot(p, '#d81b60', 10); g2.fillStyle = '#fff'; g2.font = '700 11px system-ui'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(S.stops.length > 1 ? String(k + 1) : '', p[0], p[1] + .5); });
   if (S.pin) pinDot(LL(S.pin.lat, S.pin.lon), '#d81b60', 8);
-  if (S.me) { const p = LL(S.me.lat, S.me.lon), q = 0; g2.beginPath(); g2.arc(p[0], p[1], 18, 0, 7); g2.fillStyle = 'rgba(26,115,232,.18)'; g2.fill(); pinDot(p, '#1a73e8', 8); }
+  if (S.me) { const p = LL(S.me.lat, S.me.lon), pr = 14 + 8 * ((now / 1400) % 1);
+    g2.beginPath(); g2.arc(p[0], p[1], pr, 0, 7); g2.fillStyle = `rgba(30,142,62,${0.28 * (1 - (pr - 14) / 8)})`; g2.fill();
+    pinDot(p, '#1e8e3e', 9);
+    g2.font = '700 12px system-ui,sans-serif'; const t = 'You are here', w = g2.measureText(t).width + 16;
+    g2.fillStyle = '#1e8e3e'; g2.beginPath(); g2.roundRect(p[0] - w / 2, p[1] - 38, w, 22, 11); g2.fill(); g2.beginPath(); g2.moveTo(p[0] - 5, p[1] - 17); g2.lineTo(p[0] + 5, p[1] - 17); g2.lineTo(p[0], p[1] - 11); g2.fill();
+    g2.fillStyle = '#fff'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(t, p[0], p[1] - 27); boxes.push([p[0] - w / 2, p[1] - 38, p[0] + w / 2, p[1] + 10]); }
   // place names, drawn flat so they stay readable
   if (S.showLabels) for (const l of REF) { if (l.pri > (ppm > 0.2 ? 3 : ppm > 0.11 ? 2 : 1)) continue; const p = LL(l.lat, l.lon); if (p[1] < 60 || p[1] > VH - dockH() || !free(p[0], p[1], l.name.length * 6.6 + 10, 16)) continue; text(p[0], p[1], l.name, dark ? 'rgba(230,236,245,.85)' : 'rgba(40,50,66,.85)', '600 12px system-ui,sans-serif'); }
 }
@@ -1363,7 +1368,7 @@ function buildLegend() {
   const L = $('legend'); L.textContent = '';
   const ic = (kind, t) => { const d = el('div', 'lg'), cv = el('canvas'); cv.width = cv.height = 56; const c = cv.getContext('2d'); c.scale(2, 2); if (kind === 'ttc') drawBadge(c, 14, 14, '504', '#DA251D'); else drawIcon(c, kind, 14, 14, 11); d.append(cv, t); L.appendChild(d); };
   const sw = (cls, t) => { const d = el('div', 'lg'); d.append(el('i', cls), t); L.appendChild(d); };
-  { const d = el('div', 'lg'); d.innerHTML = '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px"></span>Big blue dot: you'; L.appendChild(d); }
+  { const d = el('div', 'lg'); d.innerHTML = '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1e8e3e;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px"></span>Green dot: you are here'; L.appendChild(d); }
   { const d = el('div', 'lg'); d.innerHTML = '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);vertical-align:-2px;margin-right:6px;opacity:.75"></span>Small moving dots: real traffic. Each replays a path a TTC bus or streetcar drove in the last 10 minutes, at its real speed'; L.appendChild(d); }
   sw('ln', 'Blue line with a time: driving route on real roads, timed with live traffic'); { const d = el('div', 'lg'); d.innerHTML = '<span style="display:inline-block;width:22px;border-top:3px dotted #2E7D32;margin-right:6px"></span>Green dotted line: walking route'; L.appendChild(d); }
   sw('cl', 'Red line: this stretch of road is closed'); ic('closure', 'Road closed'); ic('roadwork', 'Road work or a closed lane'); ic('crash', 'Crash or hazard'); ic('congestion', 'Slow traffic report (in "Minor reports")');
