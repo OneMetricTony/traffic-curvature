@@ -1030,13 +1030,18 @@ function drawIcon(c, kind, x, y, r) {
 function drawBadge(c, x, y, txt, bg, fg = '#fff') { c.font = '700 11px system-ui,sans-serif'; const w = Math.max(22, c.measureText(txt).width + 10); c.fillStyle = bg; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.rect(x - w / 2, y - 8, w, 16); c.fill(); c.stroke(); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, y + .5); return w; }
 
 // ---------- light flow field: streaks follow nearby moving vehicles, faster where traffic is faster ----------
-const FLOW = []; let flowT = 0;
+const FLOW = []; let flowT = 0, flowView = null;
 function drawFlow(now) {
   if (!S.grid || !TT.veh.size) return;
   const dt = Math.min(0.05, (now - (flowT || now)) / 1000); flowT = now;
   const mv = []; for (const v of TT.veh.values()) if (v.speed > 1 && v.bearing != null && inBox(v.lat, v.lon)) { const b = v.bearing * Math.PI / 180; mv.push([v.lat, v.lon, Math.sin(b), Math.cos(b)]); }
   if (mv.length < 5) return;
-  const bb = F.bbox, N = 260;
+  if (!flowView || now - flowView.t > 1000) { // what part of the map is on screen: sample a grid of screen points onto the sheet
+    let s = 90, n = -90, w = 180, e = -180, hits = 0;
+    for (let a = 0; a <= 4; a++) for (let b = 1; b <= 4; b++) { const ll = tapLL(VW * a / 4, VH * b / 5); if (ll) { hits++; s = Math.min(s, ll.lat); n = Math.max(n, ll.lat); w = Math.min(w, ll.lon); e = Math.max(e, ll.lon); } }
+    const B = F.bbox; flowView = hits > 2 ? { s: Math.max(s, B.s), n: Math.min(n, B.n), w: Math.max(w, B.w), e: Math.min(e, B.e), t: now } : { s: B.s, n: B.n, w: B.w, e: B.e, t: now };
+  }
+  const bb = flowView, N = 260;
   while (FLOW.length < N) FLOW.push({ lat: bb.s + Math.random() * (bb.n - bb.s), lon: bb.w + Math.random() * (bb.e - bb.w), age: Math.random() * 4, tr: [] });
   g2.lineWidth = 3; g2.strokeStyle = dark ? 'rgba(255,255,255,.3)' : 'rgba(26,115,232,.3)';
   g2.beginPath();
@@ -1044,7 +1049,7 @@ function drawFlow(now) {
     let ex = 0, ny = 0, w = 0;
     for (const m of mv) { const dy = m[0] - q.lat, dx = (m[1] - q.lon) * 0.72, d2 = dx * dx + dy * dy + 1e-7; if (d2 > 1.2e-4) continue; const k = 1 / d2; ex += m[2] * k; ny += m[3] * k; w += k; }
     q.age += dt;
-    if (!w || q.age > 9 || !inBox(q.lat, q.lon)) { q.lat = bb.s + Math.random() * (bb.n - bb.s); q.lon = bb.w + Math.random() * (bb.e - bb.w); q.age = 0; q.tr = []; continue; }
+    if (!w || q.age > 9 || q.lat < bb.s || q.lat > bb.n || q.lon < bb.w || q.lon > bb.e) { q.lat = bb.s + Math.random() * (bb.n - bb.s); q.lon = bb.w + Math.random() * (bb.e - bb.w); q.age = 0; q.tr = []; continue; }
     const [ci, cj] = latLonToCell(S.grid, q), r = clamp(localSpeed(S.grid.r, S.grid.nx, S.grid.ny, ci, cj, 1) || 0.5, 0.1, 1);
     const n = Math.hypot(ex, ny) || 1, sp = 0.00045 * r * dt;
     q.lat += ny / n * sp; q.lon += ex / n * sp / 0.72;
