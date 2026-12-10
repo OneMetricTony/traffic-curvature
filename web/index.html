@@ -1033,35 +1033,33 @@ function drawIcon(c, kind, x, y, r) {
 }
 function drawBadge(c, x, y, txt, bg, fg = '#fff') { c.font = '700 11px system-ui,sans-serif'; const w = Math.max(22, c.measureText(txt).width + 10); c.fillStyle = bg; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.rect(x - w / 2, y - 8, w, 16); c.fill(); c.stroke(); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, y + .5); return w; }
 
-// ---------- flow field: dots ride the real paths TTC vehicles drove in the last 10 min, at their measured average speed ----------
-let PATHS = [], pathsT = 0; const FLOW = []; let flowT = 0;
+// ---------- flow field: dots replay the real paths TTC vehicles drove (last 10 min), in real time and at their real speed ----------
+// Dots are tied to a vehicle id and a timestamp, so reloading paths never makes them jump; a dot is only replaced once it is off screen.
+let PATHS = new Map(), PLIST = [], pathsT = 0; const FLOW = []; let flowT = 0;
 async function loadPaths() {
   if (!sb) return; pathsT = Date.now();
   try {
     const { data, error } = await sb.from('ttc_trail').select('vehicle_id,lat,lon,observed_at').gte('observed_at', new Date(Date.now() - 10 * 60e3).toISOString()).order('observed_at').limit(5000); if (error) throw error;
     const by = new Map(); for (const r of data) { if (!inBox(+r.lat, +r.lon)) continue; let a = by.get(r.vehicle_id); if (!a) by.set(r.vehicle_id, a = []); a.push([+r.lat, +r.lon, Date.parse(r.observed_at)]); }
-    const out = [];
-    for (const a of by.values()) { if (a.length < 3) continue; let d = 0; const cum = [0]; for (let k = 1; k < a.length; k++) { d += distM(a[k - 1][0], a[k - 1][1], a[k][0], a[k][1]); cum.push(d); }
-      const secs = (a[a.length - 1][2] - a[0][2]) / 1000; if (d < 150 || secs <= 0) continue; out.push({ p: a, cum, len: d, mps: d / secs }); }
-    PATHS = out;
+    const m = new Map(); for (const [id, a] of by) { if (a.length < 3) continue; let d = 0; for (let k = 1; k < a.length; k++) d += distM(a[k - 1][0], a[k - 1][1], a[k][0], a[k][1]); if (d >= 150) m.set(id, a); }
+    PATHS = m; PLIST = [...m.keys()];
   } catch (e) { /* keep last paths */ }
 }
+function posAt(a, t) { if (t <= a[0][2]) return a[0]; for (let k = 1; k < a.length; k++) if (a[k][2] >= t) { const f = (t - a[k - 1][2]) / ((a[k][2] - a[k - 1][2]) || 1); return [a[k - 1][0] + (a[k][0] - a[k - 1][0]) * f, a[k - 1][1] + (a[k][1] - a[k - 1][1]) * f]; } return a[a.length - 1]; }
+const onScreen = h => h[0] >= -10 && h[1] >= -10 && h[0] <= VW + 10 && h[1] <= VH + 10;
+function spawn(q) { const id = PLIST[Math.floor(Math.random() * PLIST.length)], a = PATHS.get(id); q.id = id; q.t = a[0][2] + Math.random() * (a[a.length - 1][2] - a[0][2]); q.born = flowT; const p = posAt(a, q.t); q.lat = p[0]; q.lon = p[1]; }
 function drawFlow(now) {
   if (Date.now() - pathsT > 60e3) loadPaths();
-  if (!PATHS.length) return;
-  const dt = Math.min(0.05, (now - (flowT || now)) / 1000); flowT = now; const N = Math.min(240, PATHS.length * 3);
-  while (FLOW.length < N) FLOW.push({ k: Math.floor(Math.random() * PATHS.length), s: 0, age: 0 });
-  if (FLOW.length > N) FLOW.length = N;
-  g2.fillStyle = dark ? '#8ab4ff' : '#1a73e8';
+  if (!PLIST.length) return;
+  const dt = Math.min(0.1, (now - (flowT || now)) / 1000); flowT = now; const N = Math.min(240, PLIST.length * 3);
+  while (FLOW.length < N) { const q = {}; spawn(q); FLOW.push(q); }
+  g2.fillStyle = dark ? '#8ab4ff' : '#1a73e8'; g2.lineWidth = 1.5; g2.strokeStyle = dark ? '#0e1116' : '#fff';
   for (const q of FLOW) {
-    let P = PATHS[q.k]; if (!P) { q.k = Math.floor(Math.random() * PATHS.length); q.s = 0; q.age = 0; continue; }
-    if (q.age === 0) q.s = Math.random() * P.len;
-    q.age += dt; q.s += P.mps * dt; // real time: each dot moves at the average speed TTC vehicles actually drove that path
-    if (q.s >= P.len) { q.k = Math.floor(Math.random() * PATHS.length); q.age = 0; continue; }
-    let k = 1; while (k < P.cum.length - 1 && P.cum[k] < q.s) k++;
-    const f = (q.s - P.cum[k - 1]) / ((P.cum[k] - P.cum[k - 1]) || 1), lat = P.p[k - 1][0] + (P.p[k][0] - P.p[k - 1][0]) * f, lon = P.p[k - 1][1] + (P.p[k][1] - P.p[k - 1][1]) * f;
-    const h = LL(lat, lon); if (h[0] < -10 || h[1] < -10 || h[0] > VW + 10 || h[1] > VH + 10) continue;
-    g2.globalAlpha = 0.75 * Math.min(1, q.age / 0.6, (P.len - q.s) / (P.mps * 0.6) || 1); g2.beginPath(); g2.arc(h[0], h[1], 6, 0, 7); g2.fill(); g2.lineWidth = 1.5; g2.strokeStyle = dark ? '#0e1116' : '#fff'; g2.stroke();
+    const a = PATHS.get(q.id);
+    if (a) { q.t = Math.min(q.t + dt * 1000, a[a.length - 1][2]); const p = posAt(a, q.t); q.lat = p[0]; q.lon = p[1]; }
+    const h = LL(q.lat, q.lon);
+    if (!onScreen(h)) { spawn(q); continue; } // replace only dots that are out of view
+    g2.globalAlpha = 0.75 * Math.min(1, (now - q.born) / 600); g2.beginPath(); g2.arc(h[0], h[1], 6, 0, 7); g2.fill(); g2.stroke();
   }
   g2.globalAlpha = 1;
 }
