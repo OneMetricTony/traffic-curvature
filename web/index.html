@@ -1056,12 +1056,12 @@ function drawFlow(now) {
   for (const q of FLOW) {
     let P = PATHS[q.k]; if (!P) { q.k = Math.floor(Math.random() * PATHS.length); q.s = 0; q.age = 0; continue; }
     if (q.age === 0) q.s = Math.random() * P.len;
-    q.age += dt; q.s += P.mps * 60 * dt; // shown 60x real time: 1 s on screen = 1 min of driving
+    q.age += dt; q.s += P.mps * dt; // real time: each dot moves at the average speed TTC vehicles actually drove that path
     if (q.s >= P.len) { q.k = Math.floor(Math.random() * PATHS.length); q.age = 0; continue; }
     let k = 1; while (k < P.cum.length - 1 && P.cum[k] < q.s) k++;
     const f = (q.s - P.cum[k - 1]) / ((P.cum[k] - P.cum[k - 1]) || 1), lat = P.p[k - 1][0] + (P.p[k][0] - P.p[k - 1][0]) * f, lon = P.p[k - 1][1] + (P.p[k][1] - P.p[k - 1][1]) * f;
     const h = LL(lat, lon); if (h[0] < -10 || h[1] < -10 || h[0] > VW + 10 || h[1] > VH + 10) continue;
-    g2.globalAlpha = 0.75 * Math.min(1, q.age / 0.6, (P.len - q.s) / (P.mps * 60 * 0.6) || 1); g2.beginPath(); g2.arc(h[0], h[1], 6, 0, 7); g2.fill(); g2.lineWidth = 1.5; g2.strokeStyle = dark ? '#0e1116' : '#fff'; g2.stroke();
+    g2.globalAlpha = 0.75 * Math.min(1, q.age / 0.6, (P.len - q.s) / (P.mps * 0.6) || 1); g2.beginPath(); g2.arc(h[0], h[1], 6, 0, 7); g2.fill(); g2.lineWidth = 1.5; g2.strokeStyle = dark ? '#0e1116' : '#fff'; g2.stroke();
   }
   g2.globalAlpha = 1;
 }
