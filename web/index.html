@@ -1081,7 +1081,10 @@ function drawOverlay(now) {
   }
   // route: thick blue with a white edge
   if (ROAD.foot) { const pts = ROAD.foot.geometry.coordinates.map(c => LL(c[1], c[0])); g2.setLineDash([2, 9]); line(pts, 6, dark ? '#c9f2d0' : '#2E7D32'); g2.setLineDash([]); }
-  if (ROAD.car) { const pts = ROAD.car.geometry.coordinates.map(c => LL(c[1], c[0])); line(pts, 10, '#fff'); line(pts, 6, '#1a73e8'); }
+  if (ROAD.car) { const pts = ROAD.car.geometry.coordinates.map(c => LL(c[1], c[0])); line(pts, 10, '#fff'); line(pts, 6, '#1a73e8');
+    if (ROAD.carMin != null) { const m = pts[Math.floor(pts.length / 2)], t = fmtMin(ROAD.carMin); g2.font = '700 13px system-ui,sans-serif'; const w = g2.measureText(t).width + 18;
+      g2.fillStyle = '#1a73e8'; g2.strokeStyle = '#fff'; g2.lineWidth = 2; g2.beginPath(); g2.roundRect(m[0] - w / 2, m[1] - 24, w, 22, 11); g2.fill(); g2.stroke();
+      g2.fillStyle = '#fff'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(t, m[0], m[1] - 13); boxes.push([m[0] - w / 2, m[1] - 24, m[0] + w / 2, m[1] - 2]); } }
   else if (ROUTE) for (const leg of ROUTE.legs) { const pts = leg.pts.map(p => R(p[0], p[1])); line(pts, 10, '#fff'); line(pts, 6, '#1a73e8'); }
   drawFlow(now);
   // transit: small red dots with fading tails, route numbers when zoomed in
@@ -1208,6 +1211,7 @@ async function fetchRoads(a, b, ll) {
   const t = ROUTE || timesTo(ll), slow = t && t.normal > 0 ? Math.max(1, t.now / t.normal) : 1;
   const km = m => (m / 1000).toFixed(1) + ' km';
   const lines = [];
+  ROAD.carMin = c ? c.duration / 60 * slow : null;
   if (c) lines.push(`Drive: about ${fmtMin(c.duration / 60 * slow)} · ${km(c.distance)}` + (slow > 1.05 ? ` (traffic adds ${fmtMin(c.duration / 60 * (slow - 1))})` : ''));
   if (f) lines.push(`Walk: about ${fmtMin(f.distance / 80)} · ${km(f.distance)}`);
   if (!lines.length) return;
