@@ -396,10 +396,14 @@ export default {
       // A blank or failed export would insert an all-null grid; skip it.
       if (known.length < 500) out.grid_skipped = known.length;
       else {
-        const { error } = await ctx.supabaseAdmin
+        const { data: row, error } = await ctx.supabaseAdmin
           .from("traffic_grid")
-          .insert({ source: "esri", nx: NX, ny: NY, bbox: BBOX, r: speeds.grid, mean_r });
+          .insert({ source: "esri", nx: NX, ny: NY, bbox: BBOX, r: speeds.grid, mean_r })
+          .select("id")
+          .single();
         if (error) throw new Error(`grid insert: ${error.message}`);
+        const { error: fe } = await ctx.supabaseAdmin.rpc("fold_traffic_baseline", { p_grid_id: row.id });
+        if (fe) out.baseline_error = fe.message;
       }
       Object.assign(out, {
         size: speeds.size,

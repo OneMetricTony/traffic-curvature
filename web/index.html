@@ -1,99 +1,282 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#0b0e14">
+<meta name="theme-color" content="#f4f5f7">
 <link rel="icon" href="data:,">
-<title>Toronto traffic as spacetime curvature</title>
+<title>Downtown Toronto traffic, live</title>
 <style>
-:root{--bg:#0b0e14;--panel:rgba(14,18,27,.9);--fg:#e6e9ef;--mut:#8f98ab;--acc:#ffb347;--line:#283043}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1.35 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+:root{--bg:#e9ecef;--card:#fff;--solid:#fff;--fg:#141a23;--mut:#5f6876;--line:rgba(20,26,35,.1);--soft:rgba(20,26,35,.06);--acc:#1a73e8;--accfg:#fff;--shadow:0 1px 6px rgba(15,23,42,.22);--ok:#22a559;--warn:#e8a100;--bad:#d93025}
+[data-theme=dark]{--bg:#0e1116;--card:#1b1f28;--solid:#1b1f28;--fg:#eef1f6;--mut:#9aa3b2;--line:rgba(255,255,255,.12);--soft:rgba(255,255,255,.08);--acc:#8ab4f8;--accfg:#0b1420;--shadow:0 1px 6px rgba(0,0,0,.6)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 canvas.full{position:fixed;inset:0;width:100vw;height:100dvh;display:block;touch-action:none}
-#c2d{display:none}
-#readout{position:fixed;top:calc(env(safe-area-inset-top) + 6px);left:6px;right:6px;padding:7px 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:none}
-#readout b{color:var(--acc);font-weight:600}
-#readout .mut{color:var(--mut)}
-.badge{display:inline-block;padding:0 6px;border-radius:6px;font-size:11px;font-weight:700;margin-right:4px}
-.badge.sim{background:#3a3f8f}.badge.live{background:#b3261e}
-#legend{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11px;color:var(--mut)}
-#legend i{flex:0 0 110px;height:7px;border-radius:4px;background:linear-gradient(90deg,#2166ac,#67a9cf,#f7f7f7,#ef8a62,#b2182b)}
-#bar{position:fixed;left:0;right:0;bottom:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-.row{display:flex;gap:6px;align-items:center}
-.row+.row{margin-top:6px}
-button{flex:1 1 0;min-height:44px;min-width:44px;padding:0 6px;border-radius:10px;border:1px solid var(--line);background:#161b27;color:var(--fg);font:inherit;font-weight:600}
-button.on{background:#3b2f18;border-color:var(--acc);color:var(--acc)}
-button:disabled{opacity:.4}
-button.icon{flex:0 0 48px;font-size:18px}
+#ov{pointer-events:none}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+.float{background:var(--card);box-shadow:var(--shadow);}
+/* top: one pill and a status dot */
+#search{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:12px;right:68px;height:48px;border-radius:12px;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:16px;font-weight:600;color:var(--mut);text-align:left;z-index:4}
+#search svg{flex:none;color:var(--acc)}
+#search span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#dotBtn{position:fixed;top:calc(env(safe-area-inset-top) + 10px);right:12px;width:48px;height:48px;border-radius:24px;display:grid;place-items:center;z-index:4}
+#dot{width:12px;height:12px;border-radius:50%;background:var(--mut)}
+#dot.ok{background:var(--ok)}#dot.warn{background:var(--warn)}#dot.bad{background:var(--bad)}
+
+#statusPop{position:fixed;top:calc(env(safe-area-inset-top) + 66px);right:12px;max-width:270px;padding:12px;border-radius:12px;font-size:14px;display:none;z-index:6}
+#statusPop.open{display:block}
+#statusPop b{display:block;font-size:15px}
+#statusPop span{color:var(--mut)}
+#banner{position:fixed;top:calc(env(safe-area-inset-top) + 66px);left:12px;right:12px;padding:8px 12px;border-radius:12px;font-size:14px;display:none;align-items:center;gap:10px;z-index:3}
+#banner.open{display:flex}
+#banner span{flex:1}
+#banner button{flex:none;min-height:44px;padding:0 14px;border-radius:22px;background:var(--acc);color:var(--accfg);font-weight:600}
+/* floating round buttons */
+#fabs{position:fixed;right:12px;bottom:calc(var(--dock,150px) + 14px);display:flex;flex-direction:column;gap:10px;z-index:3;transition:opacity .2s}
+body.card-open #fabs{opacity:0;pointer-events:none}
+.fab{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;font-weight:700;font-size:14px;color:var(--fg)}
+.fab.on{color:var(--acc)}
+#attr{position:fixed;left:8px;bottom:calc(var(--dock,150px) + 4px);font-size:9px;color:var(--mut);opacity:.85;z-index:1}
+#attr a{color:inherit;text-decoration:none}
+/* dock = bottom sheet + tab bar */
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:5;border-radius:12px 12px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+#grab{padding:8px 16px 0;touch-action:none}
+#handle{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 8px;background:var(--mut);opacity:.35}
+#headline{font-size:17px;font-weight:700;line-height:1.25;letter-spacing:-.01em}
+#headline b{color:var(--acc)}
+#peekrow{display:flex;align-items:center;gap:8px;padding:0 16px 6px;min-height:44px}
+#subline{flex:1;color:var(--mut);font-size:13px;min-width:0}
+.chipbtn{flex:none;min-height:44px;display:flex;align-items:center}
+.chipbtn i{display:flex;align-items:center;gap:6px;font-style:normal;height:32px;padding:0 12px;border-radius:8px;background:var(--soft);font-size:13px;font-weight:600}
+#more{max-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;transition:max-height .32s cubic-bezier(.2,.8,.2,1);padding:0 16px}
+#dock.open #more{max-height:min(58dvh,540px)}
+.pane{display:none;padding-bottom:14px}
+.pane.on{display:block}
+h3{margin:20px 0 8px;font-size:14px;font-weight:600;color:var(--fg)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{background:var(--soft);border-radius:14px;padding:10px 10px 9px}
+.tile b{display:block;font-size:20px;line-height:1.15}
+.tile span{font-size:12px;color:var(--mut)}
+.rowbtn{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:6px 0;text-align:left;border-bottom:1px solid var(--line)}
+.rowbtn:last-child{border-bottom:0}
+.rowbtn .ic{flex:none;width:36px;height:36px;border-radius:18px;display:grid;place-items:center;background:var(--soft);font-weight:700}
+.rowbtn .tx{flex:1;min-width:0}
+.rowbtn .tx b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rowbtn .tx span{font-size:13px;color:var(--mut)}
+.rowbtn .rt{flex:none;font-weight:700;text-align:right}
+.rowbtn .rt small{display:block;font-weight:500;font-size:12px;color:var(--mut)}
+.x{flex:none;width:44px;height:44px;border-radius:22px;display:grid;place-items:center;color:var(--mut);font-size:18px}
+.tag{display:inline-block;padding:1px 8px;border-radius:9px;font-size:12px;font-weight:700;color:#fff;vertical-align:1px}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{min-height:44px;padding:0 16px;border-radius:8px;background:var(--soft);font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:7px;border:1.5px solid transparent}
+.pill.on{background:color-mix(in srgb,var(--acc) 14%,transparent);border-color:var(--acc);color:var(--acc)}
+.pill:disabled{opacity:.4}
+.pill.pri{background:var(--acc);color:var(--accfg)}
+.pill.danger{color:var(--bad)}
+.lg{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:14px}
+.lg canvas,.lg i{flex:none;width:28px;height:28px}
+.lg i.sw{height:10px;border-radius:5px}
+.lg i.ln{height:6px;border-radius:3px;background:#1a73e8;box-shadow:0 0 0 2px #fff}
+.lg i.cl{height:5px;border-radius:3px;background:#d32f2f;box-shadow:0 0 0 2px #fff}
+.lg i.rg{height:28px;border-radius:50%;border:2.5px solid #5b6ee1}
+.scale{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:4px 0 2px}
+.scale div{font-size:12px;color:var(--mut);text-align:center}
+.scale i{display:block;height:10px;border-radius:5px;margin-bottom:4px}
+.scale b{display:block;color:var(--fg);font-size:13px}
+.hint{color:var(--mut);font-size:13px;margin:8px 0}
+.field{display:flex;gap:8px;margin:8px 0}
+.field input,.field textarea,#pname{flex:1;min-width:0;min-height:44px;padding:10px 14px;border-radius:8px;border:1px solid var(--line);background:var(--solid);font-size:16px;-webkit-user-select:text;user-select:text;resize:none}
+.big{font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.big small{font-size:15px;font-weight:600;color:var(--mut);letter-spacing:0;margin-left:8px}
+.slow{color:var(--bad)}.fine{color:var(--ok)}
+details{border-top:1px solid var(--line);margin-top:14px}
+summary{min-height:48px;display:flex;align-items:center;font-weight:600;list-style:none;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"›";margin-left:auto;font-size:22px;color:var(--mut);transition:transform .2s}
+details[open] summary::after{transform:rotate(90deg)}
+details p{font-size:14px;color:var(--mut);margin:0 0 10px;-webkit-user-select:text;user-select:text}
+.srow{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px}
+.srow label{flex:0 0 112px;color:var(--mut)}
 input[type=range]{flex:1;height:44px;accent-color:var(--acc);margin:0}
-#tlabel{flex:0 0 74px;text-align:right;font-variant-numeric:tabular-nums;color:var(--mut)}
-#settings{position:fixed;left:6px;right:6px;bottom:var(--barh,120px);padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;display:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-#settings.open{display:block}
-#settings label{flex:0 0 96px;color:var(--mut)}
-#settings .val{flex:0 0 36px;text-align:right;font-variant-numeric:tabular-nums}
-#note{color:var(--mut);font-size:11px;margin-top:4px}
-#scale{position:fixed;left:8px;bottom:calc(var(--barh,120px) + 28px);font-size:11px;color:#111;background:rgba(255,255,255,.85);padding:2px 6px;border-radius:6px;pointer-events:none}
-#scale span{display:inline-block;width:1cm;height:4px;background:#111;vertical-align:middle;margin-right:5px}
-#attr{position:fixed;right:6px;bottom:calc(var(--barh,120px) + 6px);font-size:10px;color:#222;background:rgba(255,255,255,.75);padding:1px 5px;border-radius:5px}
-#attr a{color:#222}
-#wx{margin-top:3px;font-size:12px}
-#wx .warn{color:#ff6b6b;font-weight:700}
-#layersBtn{position:fixed;right:8px;bottom:calc(var(--barh,120px) + 30px);width:48px;height:48px;flex:none;font-size:20px;border-radius:12px;background:var(--panel);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-#layers{position:fixed;left:6px;right:6px;bottom:var(--barh,120px);padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;display:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-#layers.open{display:block}
-#layers label{flex:0 0 44px;color:var(--mut)}
-#layers button{font-size:12px}
-#lgd{margin-top:6px;font-size:11px;color:var(--mut);line-height:1.5}
-#lgd i{display:inline-block;vertical-align:middle;margin-right:4px}
-.sw-inc{width:10px;height:10px;border-radius:50%;background:#ff6a00;border:1.5px solid #fff}
-.sw-clo{width:18px;height:5px;background:#e0141e;border-radius:2px}
-.sw-bk{width:9px;height:9px;border-radius:50%;background:#22c55e;border:1px solid #111}
-#info{position:fixed;left:6px;right:6px;bottom:calc(var(--barh,120px) + 6px);padding:8px 52px 8px 10px;background:var(--panel);border:1px solid var(--acc);border-radius:12px;display:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);max-height:40vh;overflow:auto}
-#info.open{display:block}
-#info h4{margin:0 0 3px;font-size:13px;color:var(--acc)}
-#info .mut{color:var(--mut);font-size:12px}
-#layers,#settings,#info{z-index:5}
-#layersBtn{z-index:6}
-#infoX{position:absolute;top:4px;right:4px;width:44px;flex:none}
+/* tab bar: three items */
+#tabs{display:flex;border-top:1px solid var(--line)}
+#tabs button{flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:600;color:var(--mut)}
+#tabs button.on{color:var(--acc)}
+/* card for a tapped thing */
+#card{position:fixed;left:10px;right:10px;bottom:calc(var(--dock,150px) + 10px);padding:12px 56px 12px 16px;border-radius:12px;z-index:6;transform:translateY(20px);opacity:0;pointer-events:none;transition:transform .22s,opacity .22s;max-height:46dvh;overflow:auto}
+#card.open{transform:none;opacity:1;pointer-events:auto}
+#card h4{margin:0 0 2px;font-size:17px}
+#card .l{font-size:14px;color:var(--mut);margin-top:3px}
+#card .l b{color:var(--fg)}
+#card .pills{margin-top:10px}
+#cardX{position:absolute;top:6px;right:6px}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translate(-50%,-12px);max-width:86vw;padding:10px 16px;border-radius:18px;background:#1f2530;color:#fff;font-size:14px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:9;text-align:center}
+#toast.open{opacity:1;transform:translate(-50%,0)}
+/* first-run explainer */
+#intro{position:fixed;inset:0;z-index:20;background:rgba(10,14,20,.55);display:none;align-items:flex-end;justify-content:center}
+#intro.open{display:flex}
+#introBox{width:100%;max-width:460px;background:var(--solid);border-radius:12px 12px 0 0;padding:8px 0 calc(16px + env(safe-area-inset-bottom));box-shadow:var(--shadow)}
+#slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#slides::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:center;padding:14px 26px 4px;text-align:center}
+.slide svg{width:100%;height:150px;border-radius:12px;background:var(--soft)}
+.slide h2{margin:16px 0 6px;font-size:22px;letter-spacing:-.01em}
+.slide p{margin:0;color:var(--mut);font-size:16px;min-height:68px}
+#dots{display:flex;justify-content:center;gap:7px;margin:10px 0 14px}
+#dots i{width:8px;height:8px;border-radius:4px;background:var(--line);transition:all .2s}
+#dots i.on{width:22px;background:var(--acc)}
+#introBtns{display:flex;gap:10px;padding:0 20px}
+#introBtns button{flex:1;min-height:48px;border-radius:8px;font-weight:700;font-size:16px}
+#introSkip{color:var(--mut)}
+#introNext{background:var(--acc);color:var(--accfg)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.tiles{display:none}
+#statLine{font-size:15px;margin:4px 0 0}
+.list{display:block}
+.list .pill{position:relative;display:flex;width:100%;background:none!important;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0 60px 0 0;font-weight:400;font-size:15px;color:var(--fg)!important;min-height:48px;text-align:left}
+.list .pill::after{content:"";position:absolute;right:0;top:11px;width:44px;height:26px;border-radius:13px;background:#c4c9d1;transition:background .15s}
+.list .pill::before{content:"";position:absolute;right:20px;top:13px;width:22px;height:22px;border-radius:11px;background:#fff;z-index:1;transition:right .15s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.list .pill.on::after{background:var(--acc)}
+.list .pill.on::before{right:2px}
+.linkbtn{min-height:44px;color:var(--acc);font-weight:600;font-size:14px}
 </style>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
 <canvas id="gl" class="full"></canvas>
-<canvas id="c2d" class="full"></canvas>
-<div id="readout">
-  <div><span id="badge" class="badge sim">SIM</span><b>Toronto downtown</b> <span id="ts" class="mut"></span></div>
-  <div id="stats" class="mut"></div>
-  <div id="trip"></div>
-  <div id="legend"><span>K&lt;0</span><i></i><span>K&gt;0 (jam core)</span></div>
-  <div id="wx"></div>
+<canvas id="ov" class="full"></canvas>
+
+<button id="search" class="float" aria-label="Where to? Get directions"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span id="searchTxt">Where to?</span></button>
+<button id="dotBtn" class="float" aria-label="Live data status"><i id="dot" class="wait"></i></button>
+<div id="statusPop" class="float"><b id="stTitle">Loading…</b><span id="stText"></span></div>
+<div id="banner" class="float"><span id="bannerTxt"></span><button id="bannerBtn"></button></div>
+<div id="toast"></div>
+
+<div id="fabs">
+  <button id="tiltBtn" class="fab float" aria-label="Tilt the map to see traffic hills">3D</button>
+  <button id="locBtn" class="fab float" aria-label="Show where I am"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
 </div>
-<button id="layersBtn" aria-label="Layers">◫</button>
-<div id="layers">
-  <div class="row"><label>Feed</label><button id="fTomtom">TomTom</button><button id="fEsri">Esri</button><button id="fBlend">Blend</button></div>
-  <div class="row"><label>Show</label><button id="lEv" class="on">Events</button><button id="lWall" class="on">Walls</button><button id="lBike" class="on">Bikes</button><button id="lWx" class="on">Weather</button></div>
-  <div id="lgd"></div>
-</div>
-<div id="info"><button id="infoX" aria-label="Close">✕</button><div id="infoBody"></div></div>
-<div id="scale"><span></span><em id="scaletxt"></em></div>
 <div id="attr"></div>
-<div id="settings">
-  <div class="row"><label>Source</label><button id="srcSim">Simulated</button><button id="srcLive">Live</button></div>
-  <div class="row"><label>Smoothing σ</label><input id="sigma" type="range" min="0" max="3" step="0.1" value="1"><span class="val" id="sigmaV">1.0</span></div>
-  <div class="row"><label>Warp strength</label><input id="alpha" type="range" min="0" max="1" step="0.05" value="1"><span class="val" id="alphaV">1.00</span></div>
-  <div class="row"><label>3D depth</label><input id="depth" type="range" min="0" max="2" step="0.05" value="1"><span class="val" id="depthV">1.00</span></div>
-  <div class="row"><button id="tK" class="on">K tint</button><button id="tCong" class="on">Congestion</button><button id="tGeo" class="on">Geodesics</button></div>
-  <div id="note"></div>
-</div>
-<div id="bar">
-  <div class="row">
-    <button id="vMap" class="on">Map</button><button id="v3d">3D</button><button id="vGeo">Geo</button>
-    <button id="warp">Elastic</button><button id="tap">Tap: dest</button><button id="gear" class="icon">⚙</button>
+
+<div id="card" class="float"><button id="cardX" class="x" aria-label="Close">✕</button><div id="cardBody"></div></div>
+
+<div id="dock" class="float">
+  <div id="sheet">
+    <div id="grab"><div id="handle"></div><div id="headline">Getting live traffic…</div></div>
+    <div id="peekrow"><div id="subline"></div>
+      <button id="legendBtn" class="chipbtn" aria-label="What's on the map"><i>What's on the map</i></button>
+    </div>
+    <div id="more">
+      <!-- MAP -->
+      <div class="pane on" data-tab="map">
+        <div class="tiles">
+          <div class="tile"><b id="tSpeed">–</b><span>of normal speed</span></div>
+          <div class="tile"><b id="tClosed">–</b><span>roads closed</span></div>
+          <div class="tile"><b id="tWx">–</b><span id="tWxS">weather</span></div>
+        </div>
+        <div id="statLine"></div>
+        <div id="wxWarn"></div>
+        <h3>Slowest right now</h3>
+        <div id="worst"><div class="hint">Loading…</div></div>
+        <h3 id="legendH">What's on the map</h3>
+        <button id="helpBtn" class="linkbtn">How to read this map</button>
+        <div class="scale" id="scale"></div>
+        <div class="hint">Colours show how fast traffic is moving compared with a normal clear road.</div>
+        <div id="legend"></div>
+        <h3>Show on the map</h3>
+        <div class="pills list">
+          <button class="pill" id="pCong">Traffic colours</button>
+          <button class="pill" id="pFlow">Moving traffic</button>
+          <button class="pill" id="pClo">Closures</button>
+          <button class="pill" id="pInc">Incidents</button>
+          <button class="pill" id="pMinor">Minor reports</button>
+          <button class="pill" id="pTtc">Buses &amp; streetcars</button>
+          <button class="pill" id="pLabels">Place names</button>
+          <button class="pill" id="pRings">Minutes-away rings</button>
+        </div>
+        <details>
+          <summary>More options</summary>
+          <div class="hint">Traffic data from</div>
+          <div class="pills"><button class="pill" id="fBlend">Both</button><button class="pill" id="fTomtom">TomTom</button><button class="pill" id="fEsri">Esri</button></div>
+          <div class="hint">Look</div>
+          <div class="pills list"><button class="pill" id="pCb">Colour-blind friendly</button><button class="pill" id="pDark">Dark map</button><button class="pill" id="pStretch">Stretch slow areas</button></div>
+          <div class="srow" id="stretchRow"><label>Stretch amount</label><input id="alpha" type="range" min="0.1" max="1" step="0.05" value="0.6"></div>
+          <div class="hint" id="stretchHint">Stretch makes slow areas bigger on the map: the bigger an area looks, the longer it takes to cross.</div>
+          <div class="hint">Directions</div>
+          <div class="pills list"><button class="pill" id="pWalls">Avoid closed roads</button></div>
+        </details>
+        <details>
+          <summary>How it works (the physics)</summary>
+          <p>Light slows down in glass and bends. Here traffic does the same job as glass. Every bit of road gets a slowness number, n = normal speed ÷ speed right now (capped at about 6.7). Travel time is distance × n, so the city behaves like a curved surface with the metric n²(dx² + dy²).</p>
+          <p>With φ = ln n, the Gaussian curvature of that surface is K = −Δφ / n². The middle of a jam has K &gt; 0 (a hill), its edges K &lt; 0 (a saddle). The quickest routes are the geodesics of this metric, found with Dijkstra's method on a 60 × 60 grid; closed roads get n = 1000 for routes only. So routes bend around slow areas the way light bends around mass.</p>
+          <p>The hills you see when you tilt the map are n drawn as height. The optional stretch is an elastic sheet whose springs grow in proportion to n.</p>
+          <p id="physStats"></p>
+          <div class="srow"><label>Smoothing</label><input id="sigma" type="range" min="0" max="3" step="0.1" value="1"></div>
+          <div class="srow"><label>Hill height</label><input id="depth" type="range" min="0.2" max="2" step="0.05" value="1"></div>
+          <p id="note"></p>
+          <p>Data: TomTom and Esri traffic (every 5 minutes), City of Toronto road closures via Esri, TTC vehicle positions, Environment Canada weather. Ontario 511 is not connected yet.</p>
+        </details>
+      </div>
+      <!-- ROUTES -->
+      <div class="pane" data-tab="routes">
+        <div id="rResult"></div>
+        <h3>From</h3>
+        <div class="pills" id="rFrom"></div>
+        <h3>To</h3>
+        <div id="rStops"></div>
+        <div class="hint" id="rHint">Tap the map to choose where you're going, or pick a saved place.</div>
+        <div class="pills" id="rQuick"></div>
+        <div class="field"><input id="rPaste" type="text" inputmode="url" autocomplete="off" placeholder="Or paste a Google Maps link"><button class="pill pri" id="rPasteGo">Add</button></div>
+        <div class="hint" id="rMsg"></div>
+        <div class="pills"><button class="pill" id="rBest">Put stops in the best order</button><button class="pill danger" id="rClear">Clear route</button></div>
+        <div class="hint">Times are rough estimates from live road speeds. Closed roads are avoided.</div>
+      </div>
+      <!-- PLACES -->
+      <div class="pane" data-tab="places">
+        <div id="pList"></div>
+        <h3>Add a place</h3>
+        <div class="pills"><button class="pill" id="aHere">Use where I am</button><button class="pill" id="aFile">Import from Google Maps</button></div>
+        <input id="aFileIn" type="file" accept=".json,application/json" hidden>
+        <div class="field"><input id="aPaste" type="text" inputmode="url" autocomplete="off" placeholder="Paste a Google Maps link"><button class="pill pri" id="aPasteGo">Add</button></div>
+        <div class="hint" id="aMsg"></div>
+        <div class="hint">Tip: press and hold anywhere on the map to save that spot. To import many at once, export "Saved" from Google Takeout and pick the file "Saved Places.json".</div>
+      </div>
+    </div>
   </div>
-  <div class="row"><button id="play" class="icon">▶</button><input id="time" type="range" min="0" max="24" step="0.05" value="8.25"><span id="tlabel"></span></div>
+  <nav id="tabs">
+    <button id="tabMap" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Map</button>
+    <button id="tabRoutes"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H14a3.5 3.5 0 000-7h-4a3.5 3.5 0 010-7h5.5"/></svg>Routes</button>
+    <button id="tabPlaces"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s7-6.3 7-11.5A7 7 0 005 9.5C5 14.700 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>Places</button>
+  </nav>
 </div>
+
+<div id="intro">
+  <div id="introBox">
+    <div id="slides">
+      <div class="slide">
+        <svg viewBox="0 0 300 150"><rect x="40" y="62" width="220" height="14" rx="7" fill="#2E9E4F"/><rect x="118" y="62" width="64" height="14" fill="#F9A825"/><rect x="140" y="62" width="34" height="14" fill="#B71C1C"/><rect x="143" y="30" width="14" height="46" rx="7" fill="#2E9E4F" opacity=".5"/><rect x="143" y="76" width="14" height="50" rx="7" fill="#EF6C00" opacity=".8"/><circle cx="70" cy="69" r="4" fill="#fff"/><circle cx="96" cy="69" r="4" fill="#fff"/><circle cx="150" cy="69" r="4" fill="#fff"/><circle cx="160" cy="69" r="4" fill="#fff"/></svg>
+        <h2>Live traffic, downtown Toronto</h2>
+        <p>Green roads are moving normally. Yellow, orange and red mean slower than usual. It updates by itself every few minutes.</p>
+      </div>
+      <div class="slide">
+        <svg viewBox="0 0 300 150"><path d="M30 120 L110 118 Q150 30 190 118 L270 120" fill="none" stroke="#5f6876" stroke-width="2"/><path d="M110 118 Q150 30 190 118 Z" fill="#EF6C00" opacity=".75"/><path d="M135 84 Q150 52 165 84 Z" fill="#B71C1C"/><path d="M30 134 L270 134" stroke="#5f6876" stroke-width="1" opacity=".5"/><text x="150" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="#5f6876">slow traffic = a hill</text><path d="M232 60 l0 34 M222 72 l10 -12 l10 12" fill="none" stroke="#1a73e8" stroke-width="3" stroke-linecap="round"/><path d="M250 60 l0 34 M240 72 l10 -12 l10 12" fill="none" stroke="#1a73e8" stroke-width="3" stroke-linecap="round"/></svg>
+        <h2>Tilt to see traffic hills</h2>
+        <p>Drag up with two fingers, or tap 3D. Slow areas rise into hills: the taller and redder the hill, the longer it takes to get across.</p>
+      </div>
+      <div class="slide">
+        <svg viewBox="0 0 300 150"><circle cx="80" cy="100" r="62" fill="none" stroke="#5b6ee1" stroke-width="2" opacity=".35"/><circle cx="80" cy="100" r="34" fill="none" stroke="#5b6ee1" stroke-width="2" opacity=".6"/><path d="M80 100 C120 96 130 50 180 60 S230 44 244 40" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/><path d="M80 100 C120 96 130 50 180 60 S230 44 244 40" fill="none" stroke="#1a73e8" stroke-width="6" stroke-linecap="round"/><circle cx="80" cy="100" r="8" fill="#1a73e8" stroke="#fff" stroke-width="3"/><circle cx="244" cy="40" r="8" fill="#d81b60" stroke="#fff" stroke-width="3"/><rect x="150" y="84" width="46" height="6" rx="3" fill="#d32f2f"/></svg>
+        <h2>Tap where you're going</h2>
+        <p>The blue line is the quickest way right now. It bends around slow areas and closed roads (red lines). Tap any symbol to see what it is.</p>
+      </div>
+    </div>
+    <div id="dots"><i class="on"></i><i></i><i></i></div>
+    <div id="introBtns"><button id="introSkip">Skip</button><button id="introNext">Next</button></div>
+  </div>
+</div>
+
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -101,16 +284,17 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 // ---- CONFIG: live mode is on by default with these (override with ?supabase_url=...&anon_key=..., or ?mode=sim) ----
 // The publishable key is meant for browsers (read-only via RLS); never put the sb_secret_ key here.
 const CONFIG = { SUPABASE_URL: 'https://yrwtfiswbqcgiwcpvbbn.supabase.co', SUPABASE_ANON_KEY: 'sb_publishable_B4KXvxPBPcuwnzyMgiPxJw_GVZRAKze',
-  TABLE: 'traffic_grid', EVENTS_TABLE: 'traffic_events', TILES: 'osm',
+  TABLE: 'traffic_grid', EVENTS_TABLE: 'traffic_events', TTC_TABLE: 'ttc_vehicles', TTC_TRAIL: 'ttc_trail', TILES: 'auto',
   WX_URL: 'https://api.weather.gc.ca/collections/citypageweather-realtime/items?f=json', WX_ID: 'on-143',
-  GBFS: 'https://toronto.publicbikesystem.net/customer/gbfs/v2/en/',
   ON511_KEY: '' }; // Ontario 511 answers "Invalid Key" without one (checked 2026-12-10); see load511() stub
-// Raster basemaps (CORS-enabled, warping allowed). CARTO now answers "API KEY REQUIRED" without a key, so OSM is the default;
-// ?tiles=carto&carto_key=... or ?tiles=esri switch provider. Never Google tiles (their terms forbid warping).
+// Raster basemaps (CORS-enabled, warping allowed). Default 'auto' = CARTO light/dark without labels (no key needed, checked 2026-12-10);
+// our own labels are drawn on top so they stay readable. ?tiles=osm|carto|esri switch provider. Never Google tiles (their terms forbid warping).
+const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>', CARTO_ATTR = OSM_ATTR + ' © <a href="https://carto.com/attributions" target="_blank">CARTO</a>';
 const TILE_SOURCES = {
-  osm: { url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, attr: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors' },
-  carto: { url: (z, x, y, k) => `https://${'abcd'[(x + y) % 4]}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png` + (k ? `?api_key=${k}` : ''),
-    attr: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions" target="_blank">CARTO</a>' },
+  light: { url: (z, x, y) => `https://${'abcd'[(x + y) % 4]}.basemaps.cartocdn.com/light_nolabels/${z}/${x}/${y}.png`, attr: CARTO_ATTR },
+  dark: { url: (z, x, y) => `https://${'abcd'[(x + y) % 4]}.basemaps.cartocdn.com/dark_nolabels/${z}/${x}/${y}.png`, attr: CARTO_ATTR },
+  osm: { url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, attr: OSM_ATTR + ' contributors' },
+  carto: { url: (z, x, y, k) => `https://${'abcd'[(x + y) % 4]}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png` + (k ? `?api_key=${k}` : ''), attr: CARTO_ATTR },
   esri: { url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`, attr: 'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors' },
 };
 const DEFAULT_BBOX = { s: 43.630, w: -79.430, n: 43.690, e: -79.350 };
@@ -444,47 +628,268 @@ function wxSummary(p, now = Date.now()) {
   return { name: p && p.name ? en(p.name) : '', temp: isNum(temp) ? +temp : null, cond: en(c.condition) || '', wind: isNum(ws) ? `${wd || ''} ${ws} km/h`.trim() + (isNum(gust) ? ` gust ${gust}` : '') : (en(ws) || ''),
     at: en(c.timestamp) || '', warnings: warns };
 }
+// ---- plain-language helpers (pure): speed classes, summary, rings, clustering, events, places, routes ----
+const SPEED_CLASSES = [ // min = lowest share of normal speed in the class; cb = colour-blind friendly (Okabe-Ito)
+  { key: 'normal', label: 'Normal', min: 0.8, range: '80%+', color: '#2E9E4F', cb: '#009E73', at: 0.92 },
+  { key: 'slow', label: 'Slow', min: 0.5, range: '50–80%', color: '#F9A825', cb: '#F0E442', at: 0.65 },
+  { key: 'vslow', label: 'Very slow', min: 0.25, range: '25–50%', color: '#EF6C00', cb: '#D55E00', at: 0.38 },
+  { key: 'stopped', label: 'Stopped', min: -Infinity, range: 'under 25%', color: '#B71C1C', cb: '#1A1A1A', at: 0.15 } ];
+function speedClass(r) { if (!isNum(r)) return null; for (const c of SPEED_CLASSES) if (+r >= c.min) return c; return SPEED_CLASSES[3]; }
+const hexRgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+// smooth colour for a share of normal speed (0..1): blends between the class colours
+function speedRGB(r, cb = false) {
+  const C = SPEED_CLASSES, key = cb ? 'cb' : 'color'; r = clamp(+r, 0, 1);
+  if (r >= C[0].at) return hexRgb(C[0][key]); if (r <= C[3].at) return hexRgb(C[3][key]);
+  let k = 0; while (r < C[k + 1].at) k++;
+  const a = hexRgb(C[k][key]), b = hexRgb(C[k + 1][key]), u = (C[k].at - r) / (C[k].at - C[k + 1].at);
+  return [0, 1, 2].map(q => Math.round(a[q] + (b[q] - a[q]) * u));
+}
+// whole-area summary of r = speed now / normal speed
+function trafficSummary(r) {
+  let s = 0, c = 0; const counts = { normal: 0, slow: 0, vslow: 0, stopped: 0 };
+  for (const v of r || []) { const k = speedClass(v); if (!k) continue; s += Math.min(+v, 1); c++; counts[k.key]++; }
+  const mean = c ? s / c : null, pct = c ? Math.round(mean * 100) : null;
+  const mood = pct === null ? '' : pct >= 85 ? 'moving well' : pct >= 70 ? 'a little slow' : pct >= 50 ? 'slow' : 'very slow';
+  return { known: c, mean, pct, counts, mood, slowShare: c ? (counts.vslow + counts.stopped) / c : 0 };
+}
+// mean r of the road cells within rad cells of (ci, cj); null when there are fewer than minKnown
+function localSpeed(r, nx, ny, ci, cj, rad = 2, minKnown = 1) {
+  let s = 0, c = 0; const i0 = Math.round(ci), j0 = Math.round(cj);
+  for (let j = Math.max(0, j0 - rad); j <= Math.min(ny - 1, j0 + rad); j++) for (let i = Math.max(0, i0 - rad); i <= Math.min(nx - 1, i0 + rad); i++) { const v = r[j * nx + i]; if (isNum(v)) { s += Math.min(+v, 1); c++; } }
+  return c >= minKnown ? s / c : null;
+}
+// the slowest neighbourhoods: lowest local mean, at least `sep` cells apart
+function worstSpots(r, nx, ny, count = 3, rad = 3, minKnown = 8, sep = 10) {
+  const cand = [];
+  for (let j = rad; j < ny - rad; j += 2) for (let i = rad; i < nx - rad; i += 2) { const m = localSpeed(r, nx, ny, i, j, rad, minKnown); if (m !== null) cand.push({ ci: i, cj: j, r: m }); }
+  cand.sort((a, b) => a.r - b.r); const out = [];
+  for (const c of cand) { if (out.length >= count) break; if (out.every(o => Math.hypot(o.ci - c.ci, o.cj - c.cj) >= sep)) out.push(c); }
+  return out;
+}
+const distM = (lat1, lon1, lat2, lon2) => Math.hypot((lat2 - lat1) * 111132, (lon2 - lon1) * 111320 * Math.cos((lat1 + lat2) / 2 * Math.PI / 180));
+function nearestPlace(lat, lon, list) {
+  let best = null; for (const p of list || []) { const m = distM(lat, lon, p.lat, p.lon); if (!best || m < best.m) best = { ...p, m }; }
+  return best;
+}
+// shortest distance (m) from a lon/lat point to a set of lon/lat polylines
+function distToLinesM(lon, lat, lines) {
+  const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 111132; let best = Infinity;
+  for (const l of lines || []) for (let k = 0; k + 1 < l.length; k++) {
+    const ax = (l[k][0] - lon) * kx, ay = (l[k][1] - lat) * ky, bx = (l[k + 1][0] - lon) * kx, by = (l[k + 1][1] - lat) * ky, vx = bx - ax, vy = by - ay;
+    const t = clamp(-(ax * vx + ay * vy) / (vx * vx + vy * vy || 1), 0, 1); best = Math.min(best, Math.hypot(ax + t * vx, ay + t * vy));
+  }
+  return best;
+}
+// marching squares: line segments [x0,y0,x1,y1,...] (cell coordinates) where the field crosses `level`
+function isoSegments(f, nx, ny, level) {
+  const out = [], t = (a, b) => (level - a) / (b - a);
+  for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) {
+    const a = f[j * nx + i], b = f[j * nx + i + 1], c = f[(j + 1) * nx + i + 1], d = f[(j + 1) * nx + i];
+    if (!(Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(c) && Number.isFinite(d))) continue;
+    const A = a < level, B = b < level, C = c < level, D = d < level; if (A === B && B === C && C === D) continue;
+    const p = [];
+    if (A !== B) p.push(i + t(a, b), j); if (B !== C) p.push(i + 1, j + t(b, c));
+    if (D !== C) p.push(i + t(d, c), j + 1); if (A !== D) p.push(i, j + t(a, d));
+    for (let k = 0; k + 3 < p.length; k += 4) out.push(p[k], p[k + 1], p[k + 2], p[k + 3]);
+  }
+  return out;
+}
+// grid clustering of { x, y } items: one cluster per occupied cell, placed at the mean of its items
+function clusterPoints(items, cell) {
+  const m = new Map();
+  for (const it of items) { const key = Math.floor(it.x / cell) + ':' + Math.floor(it.y / cell); let c = m.get(key); if (!c) m.set(key, c = { x: 0, y: 0, items: [] }); c.x += it.x; c.y += it.y; c.items.push(it); }
+  return [...m.values()].map(c => ({ x: c.x / c.items.length, y: c.y / c.items.length, items: c.items }));
+}
+// what an event row is, in everyday terms. Esri sends road closures both as kind 'closure' and as kind 'incident' + event_type 'ROAD_CLOSURE'.
+const EVENT_TITLES = { closure: 'Road closed', congestion: 'Slow traffic', roadwork: 'Road work', lane: 'Lane closed', crash: 'Crash', hazard: 'Hazard on the road', incident: 'Traffic problem' };
+function eventKind(e) {
+  const t = String((e && e.event_type) || '').toUpperCase().replace(/[\s_-]+/g, '_'), k = String((e && e.kind) || '').toLowerCase();
+  if (k === 'closure' || /CLOS/.test(t)) return 'closure';
+  if (/CONGEST|JAM|QUEUE|SLOW/.test(t)) return 'congestion';
+  if (/CONSTRUCT|ROAD_?WORK|MAINTEN/.test(t)) return 'roadwork';
+  if (/LANE/.test(t)) return 'lane';
+  if (/ACCIDENT|CRASH|COLLISION/.test(t)) return 'crash';
+  if (/HAZARD|WEATHER|OBSTRUCT|DEBRIS/.test(t)) return 'hazard';
+  return 'incident';
+}
+const eventTitle = e => EVENT_TITLES[eventKind(e)];
+// does it really affect driving? closures, crashes and hazards always; road work and lane closures only when marked major
+function eventMajor(e) {
+  const k = eventKind(e), s = String((e && e.severity) ?? '').toLowerCase();
+  if (k === 'closure' || k === 'crash' || k === 'hazard') return true;
+  if (k === 'congestion') return false;
+  return /major|severe|critical|high/.test(s) || +s >= 3;
+}
+// "2 min ago" and whether the data is stale (over 15 min)
+function freshness(sampledAt, now = Date.now(), staleMin = 15) {
+  const t = sampledAt ? Date.parse(sampledAt) : NaN; if (!Number.isFinite(t)) return { mins: null, label: '', stale: false };
+  const mins = Math.max(0, Math.floor((now - t) / 60e3));
+  return { mins, stale: mins > staleMin, label: mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 120 ? '1 hour ago' : mins < 48 * 60 ? `${Math.floor(mins / 60)} hours ago` : `${Math.floor(mins / 1440)} days ago` };
+}
+// ---- "now" surface: mean of the last few samples per source ----
+// newest-first rows of one source family no older than maxAge; when none are that fresh, just the latest one
+function recentRows(hist, now, family, maxAge = 15 * 60e3, count = 3) {
+  const rows = (hist || []).filter(h => sourceFamily(h.source) === family && Date.parse(h.sampled_at) <= now + 60e3).sort((a, b) => Date.parse(b.sampled_at) - Date.parse(a.sampled_at));
+  const fresh = rows.filter(h => now - Date.parse(h.sampled_at) <= maxAge).slice(0, count);
+  return fresh.length ? fresh : rows.slice(0, 1);
+}
+// cell-wise mean over several r arrays, ignoring unknown cells
+function meanR(list) {
+  if (!list.length) return []; const N = list[0].length, out = new Array(N);
+  for (let k = 0; k < N; k++) { let s = 0, c = 0; for (const r of list) if (isNum(r[k])) { s += +r[k]; c++; } out[k] = c ? s / c : null; }
+  return out;
+}
+// ---- places: Google Maps links and Takeout ----
+// -> { lat, lon, name } | { short: true } (a short link we cannot open from a web page) | null
+function parseMapsText(text) {
+  const s = String(text || '').trim(); if (!s) return null;
+  const ok = (a, b) => { const lat = +a, lon = +b; return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null; };
+  const N = '(-?\\d{1,3}(?:\\.\\d+)?)'; let name = '';
+  const pm = s.match(/\/maps\/place\/([^/@?]+)/);
+  if (pm) { try { name = decodeURIComponent(pm[1].replace(/\+/g, ' ')); } catch { name = pm[1].replace(/\+/g, ' '); } if (/^\s*-?\d+(\.\d+)?\s*,/.test(name)) name = ''; }
+  const pats = [new RegExp('!3d' + N + '!4d' + N), new RegExp('[?&](?:q|query|ll|sll|center|destination|daddr)=(?:loc:)?' + N + '(?:,|%2C)\\+?' + N, 'i'),
+    new RegExp('/@' + N + ',' + N), new RegExp('/(?:place|search|dir)/' + N + ',\\+?' + N), new RegExp('^\\(?\\s*' + N + '\\s*[,;\\s]\\s*' + N + '\\s*\\)?$')];
+  for (const p of pats) { const m = s.match(p), ll = m && ok(m[1], m[2]); if (ll) return { ...ll, name }; }
+  if (/(maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/|g\.page)/i.test(s)) return { short: true };
+  return null;
+}
+// Google Takeout "Saved Places.json" (GeoJSON FeatureCollection) -> [{ name, lat, lon }]
+function parseTakeout(json) {
+  let o = json; if (typeof o === 'string') { try { o = JSON.parse(o); } catch { return []; } }
+  const out = [];
+  for (const f of (o && Array.isArray(o.features) ? o.features : [])) {
+    const p = (f && f.properties) || {}, loc = p.location || p.Location || {}, c = f && f.geometry && f.geometry.coordinates;
+    const name = String(loc.name || loc['Business Name'] || p.Title || p.name || loc.address || loc.Address || 'Saved place').trim();
+    let ll = Array.isArray(c) && isNum(c[0]) && isNum(c[1]) && (+c[0] || +c[1]) ? { lat: +c[1], lon: +c[0] } : null;
+    if (!ll && loc['Geo Coordinates'] && isNum(loc['Geo Coordinates'].Latitude)) ll = { lat: +loc['Geo Coordinates'].Latitude, lon: +loc['Geo Coordinates'].Longitude };
+    if (!ll) { const u = parseMapsText(p.google_maps_url || p['Google Maps URL'] || ''); if (u && !u.short) ll = { lat: u.lat, lon: u.lon }; }
+    if (ll && Math.abs(ll.lat) <= 90 && Math.abs(ll.lon) <= 180) out.push({ name, ...ll });
+  }
+  return out;
+}
+// ---- directions ----
+// travel cost (metres x slowness) along a cell path, same edge rule as dijkstra; pass n = all ones for plain length
+function pathCost(n, nx, ny, dx, dy, path) {
+  let s = 0;
+  for (let k = 0; k + 1 < path.length; k++) {
+    const u = path[k], v = path[k + 1], ui = u % nx, uj = (u - ui) / nx, vi = v % nx, vj = (v - vi) / nx;
+    s += Math.hypot((vi - ui) * dx, (vj - uj) * dy) * (n[u] + n[v] + 2 * bilinear(n, nx, ny, (ui + vi) / 2, (uj + vj) / 2)) / 4;
+  }
+  return s;
+}
+// corner-cutting (Chaikin) so a grid path draws as a smooth line; the two ends stay put
+function smoothPath(pts, passes = 2) {
+  let p = pts;
+  for (let q = 0; q < passes && p.length > 2; q++) {
+    const o = [p[0]];
+    for (let k = 0; k + 1 < p.length; k++) { const a = p[k], b = p[k + 1]; o.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); }
+    o.push(p[p.length - 1]); p = o;
+  }
+  return p;
+}
+// best visiting order: D[a][b] = time from point a to b, point 0 is the start; returns the order of 1..n-1 with the least total time
+function bestOrder(D) {
+  const n = D.length - 1; if (n < 1) return []; if (n > 8) return Array.from({ length: n }, (_, k) => k + 1);
+  let best = null, bc = Infinity; const used = new Array(n + 1).fill(false), cur = [];
+  const go = (last, cost) => {
+    if (cost >= bc) return; if (cur.length === n) { bc = cost; best = cur.slice(); return; }
+    for (let k = 1; k <= n; k++) if (!used[k]) { used[k] = true; cur.push(k); go(k, cost + D[last][k]); cur.pop(); used[k] = false; }
+  };
+  go(0, 0); return best;
+}
+// a second-best route: make the best path (and its neighbours) costly, away from both ends
+function penalizePath(n, nx, ny, path, factor = 2.5, keep = 4) {
+  const o = Float64Array.from(n), a = path[0], b = path[path.length - 1], far = (k, e) => Math.hypot(k % nx - e % nx, Math.floor(k / nx) - Math.floor(e / nx)) > keep;
+  for (const k of path) { const i = k % nx, j = (k - i) / nx;
+    for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const ii = i + p, jj = j + q, c = jj * nx + ii; if (ii >= 0 && jj >= 0 && ii < nx && jj < ny && far(c, a) && far(c, b)) o[c] = Math.max(o[c], n[c] * factor); } }
+  return o;
+}
+const fmtMin = m => !Number.isFinite(m) ? '–' : m < 1 ? 'under 1 min' : `${Math.round(m)} min`;
+// "4 min slower than usual"
+function delayText(now, normal) { const d = Math.round(now - normal); return d < 1 ? 'about the usual time' : `${d} min slower than usual`; }
+// ---- moving-traffic animation and transit ----
+// which way a road cell runs, from its neighbours: 0 = east-west, 1 = north-south
+function flowAxis(known, nx, ny, i, j) {
+  let ew = 0, ns = 0;
+  for (const d of [-2, -1, 1, 2]) { if (i + d >= 0 && i + d < nx && known[j * nx + i + d]) ew++; if (j + d >= 0 && j + d < ny && known[(j + d) * nx + i]) ns++; }
+  return ew === ns ? ((i * 7 + j * 13) & 1) : ew > ns ? 0 : 1;
+}
+function ttcKind(route) { const n = parseInt(route, 10); return n >= 500 && n < 600 ? 'Streetcar' : n >= 300 && n < 400 ? 'Night bus' : n >= 900 ? 'Express bus' : 'Bus'; }
+const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const compass = deg => isNum(deg) ? COMPASS[Math.round((((+deg % 360) + 360) % 360) / 45) % 8] : '';
 // PHYSICS-END
 
 // ---------- state ----------
 const $ = id => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
+const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const SB_URL = qs.get('supabase_url') || CONFIG.SUPABASE_URL, SB_KEY = qs.get('anon_key') || CONFIG.SUPABASE_ANON_KEY;
-const hasLive = !!(SB_URL && SB_KEY);
-const S = { view: 'map', warp: 'elastic', tap: 'dest', sigma: 1, alpha: 1, depth: 1, hour: 8.25, playing: false,
-  showK: true, showCong: true, showGeo: true, showEv: qs.get('events') !== '0', wallsOn: qs.get('walls') !== '0', showBike: qs.get('bikes') !== '0', showWx: true,
-  feed: ['tomtom', 'esri', 'blend'].includes(qs.get('feed')) ? qs.get('feed') : 'blend', source: hasLive && qs.get('mode') !== 'sim' ? 'live' : 'sim', follow: true,
-  origin: { lat: 43.6709, lon: -79.3857 }, dest: { lat: 43.6453, lon: -79.3806 }, grid: null };
-let F = null;            // physics field
-let MAP = null;          // map mesh + sheet
-let SHEET3 = null;       // 3D rubber sheet
-const fmtH = h => String(Math.floor(h) % 24).padStart(2, '0') + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0');
-
+const hasLive = !!(SB_URL && SB_KEY), prefs = LS.get('tc_prefs', {});
+const pref = (k, d, q) => q && qs.has(q) ? qs.get(q) !== '0' : (k in prefs ? prefs[k] : d);
+const UNION = { lat: 43.6453, lon: -79.3806 };
+const S = { tab: 'map', sigma: 1, depth: 1, hour: qs.get('hour') ? +qs.get('hour') : 8.25, showK: false,
+  showCong: pref('showCong', true), showClo: pref('showClo', true, 'events'), showInc: pref('showInc', true, 'events'), showMinor: pref('showMinor', false), showTtc: pref('showTtc', true),
+  showLabels: pref('showLabels', true), showRings: pref('showRings', true), wallsOn: pref('wallsOn', true, 'walls'), cb: pref('cb', false), dark: pref('dark', null),
+  feed: ['tomtom', 'esri', 'blend'].includes(qs.get('feed')) ? qs.get('feed') : 'blend', source: hasLive && qs.get('mode') !== 'sim' ? 'live' : 'sim',
+  origin: { ...UNION }, originMode: 'pin', pinStart: { ...UNION }, stops: [], pin: null, me: null, pickStart: false, grid: null };
+const savePrefs = () => LS.set('tc_prefs', Object.fromEntries(['showCong', 'showClo', 'showInc', 'showMinor', 'showTtc', 'showLabels', 'showRings', 'wallsOn', 'cb', 'dark'].map(k => [k, S[k]])));
+const ST = { loading: true, liveErr: '' };
+let F = null, MAP = null, ROUTE = null, SUM = null, WORST = [], PL = LS.get('tc_places', []);
+const REF = [['Union Station', 43.6453, -79.3806, 1], ['Yonge & Bloor', 43.6709, -79.3857, 1], ['Yonge-Dundas Square', 43.6561, -79.3802, 2], ["Queen's Park", 43.6645, -79.3923, 2], ['CN Tower', 43.6426, -79.3871, 2],
+  ['Kensington Market', 43.6547, -79.4005, 1], ['Chinatown', 43.6529, -79.3980, 3], ['Trinity Bellwoods', 43.6473, -79.4139, 2], ['Liberty Village', 43.6382, -79.4200, 1], ['Exhibition Place', 43.6335, -79.4180, 2],
+  ['Fort York', 43.6370, -79.4030, 2], ['Harbourfront', 43.6387, -79.3820, 1], ['St. Lawrence Market', 43.6487, -79.3715, 2], ['Distillery District', 43.6503, -79.3596, 1], ['Regent Park', 43.6597, -79.3627, 2],
+  ['Cabbagetown', 43.6665, -79.3665, 1], ['Rosedale', 43.6790, -79.3780, 1], ['Yorkville', 43.6710, -79.3930, 2], ['The Annex', 43.6690, -79.4080, 1], ['Christie Pits', 43.6645, -79.4205, 2], ['Casa Loma', 43.6780, -79.4094, 2],
+  ['University of Toronto', 43.6610, -79.3957, 2], ['Little Italy', 43.6551, -79.4140, 2], ['Financial District', 43.6487, -79.3810, 2], ['Entertainment District', 43.6465, -79.3900, 2], ['City Hall', 43.6534, -79.3841, 3],
+  ['Church & Wellesley', 43.6655, -79.3810, 2], ['Riverdale', 43.6655, -79.3525, 2], ['Corktown', 43.6540, -79.3570, 2], ['Summerhill', 43.6822, -79.3906, 2], ['Yonge & St. Clair', 43.6880, -79.3940, 2], ['Dupont & Spadina', 43.6748, -79.4070, 3],
+  ['Queen West', 43.6477, -79.4040, 2], ['Port Lands', 43.6400, -79.3560, 2]].map(([name, lat, lon, pri]) => ({ name, lat, lon, pri }));
+const nearName = ll => { const p = nearestPlace(ll.lat, ll.lon, REF); return p ? (p.m < 150 ? p.name : 'Near ' + p.name) : 'Dropped pin'; };
 function latLonToCell(g, p) { const b = g.bbox; return [clamp((p.lon - b.w) / (b.e - b.w) * g.nx - 0.5, 0, g.nx - 1), clamp((p.lat - b.s) / (b.n - b.s) * g.ny - 0.5, 0, g.ny - 1)]; }
 function cellToLatLon(g, ci, cj) { const b = g.bbox; return { lat: b.s + (cj + 0.5) / g.ny * (b.n - b.s), lon: b.w + (ci + 0.5) / g.nx * (b.e - b.w) }; }
+const cellOf = p => { const [i, j] = latLonToCell(S.grid, p); return Math.round(j) * S.grid.nx + Math.round(i); };
+const inBox = (lat, lon, m = 0) => { const b = (S.grid && S.grid.bbox) || DEFAULT_BBOX; return lat >= b.s - m && lat <= b.n + m && lon >= b.w - m && lon <= b.e + m; };
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function toast(msg, ms = 3500) { const t = $('toast'); t.textContent = msg; t.classList.add('open'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('open'), ms); }
 
 // ---------- physics pipeline ----------
+const RING_MIN = [3, 6, 9];
+function syncOrigin() {
+  const p = PL.find(p => p.id === S.originMode);
+  if (S.originMode === 'me' && S.me) { S.origin = { lat: S.me.lat, lon: S.me.lon }; S.originName = 'you'; S.originLabel = 'My location'; }
+  else if (p) { S.origin = { lat: p.lat, lon: p.lon }; S.originName = S.originLabel = p.name; }
+  else { S.originMode = 'pin'; S.origin = { ...S.pinStart }; S.originName = 'the green pin'; S.originLabel = 'Green pin'; }
+}
 function compute() {
+  syncOrigin();
   const g = S.grid, { nx, ny, bbox } = g, { dx, dy } = cellSize(bbox, nx, ny);
   const { n: n0, known } = indexFromR(g.r);
   const warm = F && F.nx === nx && F.ny === ny ? F.filled : null;
   const filled = fillUnknown(n0, known, nx, ny, warm ? 80 : 400, warm);
   const n = gaussSmooth(filled, nx, ny, S.sigma), K = curvature(n, nx, ny, dx, dy);
-  const walls = S.showEv && S.wallsOn ? wallCells(g) : null, nG = applyWalls(n, walls); // closures: walls for geodesics only
+  const walls = S.showClo && S.wallsOn ? wallCells(g) : null, nG = applyWalls(n, walls); // closed roads: walls for routes only
   let sn = 0, kmax = -Infinity; for (let k = 0; k < n.length; k++) { sn += n[k]; kmax = Math.max(kmax, K[k]); }
   const absK = Array.from(K, Math.abs).sort((a, b) => a - b), kScale = absK[Math.floor(absK.length * 0.97)] || 1e-12;
-  const [oi, oj] = latLonToCell(g, S.origin), src = Math.round(oj) * nx + Math.round(oi);
-  const dj = dijkstra(nG, nx, ny, dx, dy, src); dj.dist = patchWallDist(dj.dist, walls, nx, ny);
-  const targets = boundaryTargets(nx, ny, 24), paths = targets.map(t => pathTo(dj.prev, t));
-  let trip = null;
-  if (S.dest) {
-    const [di, dj2] = latLonToCell(g, S.dest), dc = Math.round(dj2) * nx + Math.round(di);
-    const oc = [src % nx, Math.floor(src / nx)], tc = [dc % nx, Math.floor(dc / nx)];
-    trip = { cell: dc, path: pathTo(dj.prev, dc), geo: dj.dist[dc] / M_PER_MIN,
-      straight: straightCost(n, nx, ny, dx, dy, oc[0], oc[1], tc[0], tc[1]) / M_PER_MIN,
-      free: Math.hypot((tc[0] - oc[0]) * dx, (tc[1] - oc[1]) * dy) / M_PER_MIN };
+  const src = cellOf(S.origin), dj = dijkstra(nG, nx, ny, dx, dy, src); dj.dist = patchWallDist(dj.dist, walls, nx, ny);
+  F = { nx, ny, bbox, dx, dy, Wm: dx * nx, Hm: dy * ny, n, nG, K, filled, known, kScale, meanN: sn / n.length, maxK: kmax, src, walls, dist: dj.dist, prev: dj.prev };
+  F.rings = RING_MIN.map(m => ({ m, s: isoSegments(F.dist, nx, ny, m * M_PER_MIN) }));
+  SUM = trafficSummary(g.r);
+  const seen = new Set(); WORST = [];
+  for (const w of worstSpots(g.r, nx, ny, 6)) { const ll = cellToLatLon(g, w.ci, w.cj), name = nearestPlace(ll.lat, ll.lon, REF).name; if (!seen.has(name) && WORST.length < 3) { seen.add(name); WORST.push({ ...w, ...ll, name }); } }
+  computeRoute();
+}
+const restOf = p => { const b = F.bbox; return [((p.lon - b.w) / (b.e - b.w) - 0.5) * F.Wm, ((p.lat - b.s) / (b.n - b.s) - 0.5) * F.Hm]; };
+const cellRest = k => { const i = k % F.nx, j = (k - i) / F.nx; return [((i + 0.5) / F.nx - 0.5) * F.Wm, ((j + 0.5) / F.ny - 0.5) * F.Hm]; };
+// time from the start to a point, now and on clear roads (minutes)
+function timesTo(p) { const now = F.dist[cellOf(p)] / M_PER_MIN, normal = distM(S.origin.lat, S.origin.lon, p.lat, p.lon) * 1.2 / M_PER_MIN; return { now: Math.max(now, normal), normal }; }
+function computeRoute() {
+  ROUTE = null; if (!S.stops.length) return;
+  const { nx, ny, dx, dy } = F, ones = new Float64Array(nx * ny).fill(1), legs = []; let from = S.origin, prev = F.prev, dist = F.dist;
+  for (const st of S.stops) {
+    const t = cellOf(st), path = pathTo(prev, t), normal = pathCost(ones, nx, ny, dx, dy, path) / M_PER_MIN, now = Math.max(dist[t] / M_PER_MIN, normal);
+    const pts = path.map(cellRest); pts[0] = restOf(from); pts[pts.length - 1] = restOf(st);
+    legs.push({ to: st, now, normal, pts: smoothPath(pts, 2) });
+    from = st; if (st !== S.stops[S.stops.length - 1]) { const d = dijkstra(F.nG, nx, ny, dx, dy, t); prev = d.prev; dist = d.dist; }
   }
-  F = { nx, ny, bbox, dx, dy, Wm: dx * nx, Hm: dy * ny, n, K, filled, known, kScale, meanN: sn / n.length, maxK: kmax, src, walls, dist: dj.dist, targets, paths, trip };
+  ROUTE = { legs, now: legs.reduce((s, l) => s + l.now, 0), normal: legs.reduce((s, l) => s + l.normal, 0) };
 }
 function divColor(t) {
   const st = [[-1, .13, .40, .67], [-.5, .40, .66, .81], [0, .97, .97, .97], [.5, .94, .54, .38], [1, .70, .09, .17]];
@@ -495,559 +900,450 @@ function divColor(t) {
 function recompute() {
   if (!S.grid) return;
   compute();
-  if (!MAP || MAP.key !== JSON.stringify(S.grid.bbox)) buildMap(MAP ? MAP.M : 80);
-  updateMapField();
-  if (S.view === '3d') update3D();
-  if (S.view === 'geo') draw2D();
-  updateReadout();
+  if (!MAP || MAP.key !== JSON.stringify(S.grid.bbox)) buildMap();
+  updateMapField(); updateUI();
 }
 
-// ---------- renderer ----------
+// ---------- renderer: one map that tilts into a 3D sheet ----------
 THREE.ColorManagement.enabled = false;
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-const lineMat = (color, opacity) => new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: false });
-
-// ---------- MAP VIEW: tiles on an elastic sheet ----------
-const mapScene = new THREE.Scene(); mapScene.background = new THREE.Color(0x0b0e14);
-const mapCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100); mapCam.position.set(0, 0, 10);
-const mapCtl = new OrbitControls(mapCam, renderer.domElement);
-Object.assign(mapCtl, { enableRotate: false, screenSpacePanning: true, minZoom: 0.3, maxZoom: 14, zoomToCursor: true, enableDamping: true });
-mapCtl.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
-mapCtl.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
-let tiles = null;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xe9ecef);
+const cam = new THREE.PerspectiveCamera(30, 1, 50, 200000); cam.up.set(0, 0, 1); cam.position.set(0, -1, 20000);
+const ctl = new OrbitControls(cam, renderer.domElement);
+Object.assign(ctl, { screenSpacePanning: false, enableDamping: true, minPolarAngle: 0.001, maxPolarAngle: 1.2, minAzimuthAngle: 0, maxAzimuthAngle: 0, minDistance: 1200, maxDistance: 45000, rotateSpeed: 0.6 });
+ctl.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+ctl.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+let VW = innerWidth, VH = innerHeight, dark = false, tiles = null, tween = null;
+const TAN = Math.tan(15 * Math.PI / 180);
+const pxPerM = () => VH / (2 * ctl.getDistance() * TAN);
+function placeCam(x, y, d, p) { ctl.target.set(x, y, 0); cam.position.set(x, y - d * Math.sin(p), d * Math.cos(p)); cam.lookAt(ctl.target); }
+function flyTo(to, ms = 650) { tween = { t0: performance.now(), ms, from: { x: ctl.target.x, y: ctl.target.y, d: ctl.getDistance(), p: ctl.getPolarAngle() }, to }; }
+function stepTween(now) {
+  if (!tween) return; const u = clamp((now - tween.t0) / tween.ms, 0, 1), e = u * u * (3 - 2 * u), f = tween.from, t = tween.to, L = k => f[k] + ((t[k] ?? f[k]) - f[k]) * e;
+  placeCam(L('x'), L('y'), L('d'), L('p')); if (u >= 1) tween = null;
+}
+const dockH = () => $('tabs').offsetHeight + $('grab').offsetHeight + $('peekrow').offsetHeight;
+function fitAll(anim = true, p) {
+  if (!F) return; const top = 70, bot = dockH() + 10, ppm = Math.min((VH - top - bot) / (F.Hm * 1.04), (VW - 8) / (F.Wm * 1.04)), to = { x: 0, y: -(bot - top) / 2 / ppm, d: VH / (2 * TAN * ppm), p: p ?? 0.001 };
+  if (anim) flyTo(to); else placeCam(to.x, to.y, to.d, to.p);
+}
 function loadTiles(b) {
   const z = 15, tx = lon => (lon + 180) / 360 * 2 ** z;
   const ty = lat => { const p = lat * Math.PI / 180; return (1 - Math.log(Math.tan(p) + 1 / Math.cos(p)) / Math.PI) / 2 * 2 ** z; };
   const x0 = Math.floor(tx(b.w)), x1 = Math.floor(tx(b.e)), y0 = Math.floor(ty(b.n)), y1 = Math.floor(ty(b.s));
-  const TS = TILE_SOURCES[qs.get('tiles')] || TILE_SOURCES[CONFIG.TILES]; $('attr').innerHTML = TS.attr;
+  const TS = TILE_SOURCES[qs.get('tiles')] || TILE_SOURCES[CONFIG.TILES] || TILE_SOURCES[dark ? 'dark' : 'light']; $('attr').innerHTML = TS.attr;
   const cols = x1 - x0 + 1, rows = y1 - y0 + 1, cv = document.createElement('canvas');
   cv.width = cols * 256; cv.height = rows * 256;
-  const ctx = cv.getContext('2d'); ctx.fillStyle = '#d9dde3'; ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.strokeStyle = '#b8bec8'; for (let x = 0; x < cv.width; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cv.height); ctx.stroke(); }
-  for (let y = 0; y < cv.height; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.width, y); ctx.stroke(); }
+  const ctx = cv.getContext('2d'); ctx.fillStyle = dark ? '#1a1d23' : '#eef0f2'; ctx.fillRect(0, 0, cv.width, cv.height);
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4; tex.minFilter = THREE.LinearMipmapLinearFilter;
   let pending = cols * rows, failed = 0;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const img = new Image(); img.crossOrigin = 'anonymous';
-    img.onload = () => { ctx.drawImage(img, (x - x0) * 256, (y - y0) * 256); tex.needsUpdate = true; if (--pending === 0) setNote(''); };
-    img.onerror = () => { failed++; if (--pending === 0) setNote(`Map tiles: ${failed} failed to load (offline?)`); };
+    img.onload = () => { ctx.drawImage(img, (x - x0) * 256, (y - y0) * 256); tex.needsUpdate = true; --pending; };
+    img.onerror = () => { failed++; if (--pending === 0) setNote(`Map background: ${failed} pieces failed to load.`); };
     img.src = TS.url(z, x, y, qs.get('carto_key'));
   }
   return { tex, uv: (lat, lon) => [(tx(lon) - x0) / cols, 1 - (ty(lat) - y0) / rows] };
 }
-const mapMat = new THREE.ShaderMaterial({
-  uniforms: { tMap: { value: null }, tCong: { value: null }, kOn: { value: 1 }, congOn: { value: 1 } },
-  vertexShader: `attribute vec2 uvMap; attribute vec2 uvGrid; attribute vec3 kcol; varying vec2 vM; varying vec2 vG; varying vec3 vK;
-    void main(){ vM = uvMap; vG = uvGrid; vK = kcol; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform sampler2D tMap; uniform sampler2D tCong; uniform float kOn; uniform float congOn; varying vec2 vM; varying vec2 vG; varying vec3 vK;
+const mapMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide,
+  uniforms: { tMap: { value: null }, tCong: { value: null }, kOn: { value: 0 }, congOn: { value: 1 }, shade: { value: 0 } },
+  vertexShader: `attribute vec2 uvMap; attribute vec2 uvGrid; attribute vec3 kcol; varying vec2 vM; varying vec2 vG; varying vec3 vK; varying vec3 vP;
+    void main(){ vM = uvMap; vG = uvGrid; vK = kcol; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tMap; uniform sampler2D tCong; uniform float kOn; uniform float congOn; uniform float shade; varying vec2 vM; varying vec2 vG; varying vec3 vK; varying vec3 vP;
     void main(){ vec3 c = texture2D(tMap, vM).rgb; c = mix(c, c * vK, 0.45 * kOn);
-      vec4 g = texture2D(tCong, vG); c = mix(c, g.rgb, g.a * congOn * 0.6); gl_FragColor = vec4(c, 1.0); }`,
+      vec4 g = texture2D(tCong, vG); c = mix(c, g.rgb, g.a * congOn * (0.75 + 0.2 * shade));
+      vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); vec3 L = normalize(vec3(-0.55, 0.45, 0.7));
+      c *= clamp(1.0 + shade * 1.4 * (abs(dot(n, L)) - L.z), 0.6, 1.25); gl_FragColor = vec4(c, 1.0); }`,
 });
-const congCanvas = document.createElement('canvas'), congTex = new THREE.CanvasTexture(congCanvas);
-mapMat.uniforms.tCong.value = congTex;
-const LMAX = 40000;
-function mkLines(color, op, segs = true) {
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LMAX * 3), 3));
-  const o = segs ? new THREE.LineSegments(geo, lineMat(color, op)) : new THREE.Line(geo, lineMat(color, op)); o.renderOrder = 2; o.frustumCulled = false; return o;
-}
-const mapLines = { fan: mkLines(0xff7a00, 0.95), straight: mkLines(0x1d2433, 0.35), trip: mkLines(0x00b8d9, 1, false) };
-Object.values(mapLines).forEach(o => mapScene.add(o));
-const dot = (c, r) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 24), new THREE.MeshBasicMaterial({ color: c, depthTest: false })); m.renderOrder = 3; return m; };
-const mapO = dot(0x0a8f3c, 1), mapD = dot(0xd0207a, 1); mapScene.add(mapO, mapD);
-
-function buildMap(M) {
-  const g = S.grid, b = g.bbox, Wm = F.Wm, Hm = F.Hm, key = JSON.stringify(b);
-  if (!tiles || tiles.key !== key) { tiles = loadTiles(b); tiles.key = key; mapMat.uniforms.tMap.value = tiles.tex; }
-  if (MAP) { mapScene.remove(MAP.mesh); MAP.geo.dispose(); }
-  const sheet = makeSheet(M, Wm, Hm), V = M * M;
-  const pos = new Float32Array(3 * V), uvM = new Float32Array(2 * V), uvG = new Float32Array(2 * V), kc = new Float32Array(3 * V).fill(1), gc = new Float32Array(2 * V);
+const CONG = { data: null, tgt: null, tex: null, anim: 0 };
+function buildMap(M = 90) {
+  const g = S.grid, b = g.bbox, Wm = F.Wm, Hm = F.Hm, key = JSON.stringify(b), V = M * M;
+  tiles = loadTiles(b); mapMat.uniforms.tMap.value = tiles.tex;
+  if (MAP) { scene.remove(MAP.mesh); MAP.geo.dispose(); }
+  const pos = new Float32Array(3 * V), uvM = new Float32Array(2 * V), uvG = new Float32Array(2 * V), kc = new Float32Array(3 * V).fill(1), gc = new Float32Array(2 * V), idx = [];
   for (let bb = 0; bb < M; bb++) for (let a = 0; a < M; a++) {
-    const v = bb * M + a, u = a / (M - 1), w = bb / (M - 1);
-    const [mu, mv] = tiles.uv(b.s + w * (b.n - b.s), b.w + u * (b.e - b.w));
+    const v = bb * M + a, u = a / (M - 1), w = bb / (M - 1), [mu, mv] = tiles.uv(b.s + w * (b.n - b.s), b.w + u * (b.e - b.w));
     uvM[2 * v] = mu; uvM[2 * v + 1] = mv; uvG[2 * v] = u; uvG[2 * v + 1] = w; gc[2 * v] = u * g.nx - 0.5; gc[2 * v + 1] = w * g.ny - 0.5;
-    pos[3 * v] = sheet.P0[2 * v]; pos[3 * v + 1] = sheet.P0[2 * v + 1];
+    pos[3 * v] = Wm * (u - 0.5); pos[3 * v + 1] = Hm * (w - 0.5);
+    if (a < M - 1 && bb < M - 1) idx.push(v, v + 1, v + M + 1, v, v + M + 1, v + M);
   }
-  const idx = []; for (let t = 0; t < sheet.ta.length; t++) idx.push(sheet.ta[t], sheet.tb[t], sheet.tc[t]);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uvMap', new THREE.BufferAttribute(uvM, 2));
   geo.setAttribute('uvGrid', new THREE.BufferAttribute(uvG, 2)); geo.setAttribute('kcol', new THREE.BufferAttribute(kc, 3)); geo.setIndex(idx);
-  const mesh = new THREE.Mesh(geo, mapMat); mesh.frustumCulled = false; mapScene.add(mesh);
-  const keepQ = MAP && MAP.M === M ? MAP.Q : null;
-  MAP = { M, V, Wm, Hm, key, sheet, geo, mesh, gc, Q: keepQ || Float32Array.from(sheet.P0), T: Float32Array.from(sheet.P0), iterMs: 0 };
-  fitMap(Wm / 2, Hm / 2, 0, 0, false);
+  const mesh = new THREE.Mesh(geo, mapMat); mesh.frustumCulled = false; scene.add(mesh);
+  MAP = { M, V, Wm, Hm, key, geo, mesh, gc, Zc: new Float32Array(V), Zt: new Float32Array(V), hill: 0 };
+  CONG.data = new Uint8Array(4 * g.nx * g.ny); CONG.cur = new Float32Array(4 * g.nx * g.ny); CONG.tgt = new Float32Array(4 * g.nx * g.ny);
+  CONG.tex = new THREE.DataTexture(CONG.data, g.nx, g.ny, THREE.RGBAFormat); CONG.tex.magFilter = CONG.tex.minFilter = THREE.LinearFilter; CONG.first = true; mapMat.uniforms.tCong.value = CONG.tex;
+  fitAll(false);
 }
 function updateMapField() {
-  const g = S.grid, { sheet, gc, V } = MAP, nv = new Float32Array(V), kc = MAP.geo.attributes.kcol.array;
+  const g = S.grid, { gc, V, Zt } = MAP, kc = MAP.geo.attributes.kcol.array, N = g.nx * g.ny;
   for (let v = 0; v < V; v++) {
-    nv[v] = bilinear(F.n, F.nx, F.ny, gc[2 * v], gc[2 * v + 1]);
+    Zt[v] = F.Hm * 0.035 * S.depth * (bilinear(F.n, F.nx, F.ny, gc[2 * v], gc[2 * v + 1]) - 1);
     const c = divColor(bilinear(F.K, F.nx, F.ny, gc[2 * v], gc[2 * v + 1]) / F.kScale); kc[3 * v] = c[0]; kc[3 * v + 1] = c[1]; kc[3 * v + 2] = c[2];
   }
   MAP.geo.attributes.kcol.needsUpdate = true;
-  setSheetIndex(sheet, nv, S.alpha);
-  // time-map targets: keep bearing from origin, radius = optical distance (metres x n), so 1 min = M_PER_MIN m
-  const O = restOf(S.origin), T = MAP.T;
-  for (let v = 0; v < V; v++) {
-    const x = sheet.P0[2 * v] - O[0], y = sheet.P0[2 * v + 1] - O[1], d = Math.hypot(x, y), c = bilinear(F.dist, F.nx, F.ny, gc[2 * v], gc[2 * v + 1]);
-    T[2 * v] = O[0] + (d > 1e-6 ? x / d : 0) * c; T[2 * v + 1] = O[1] + (d > 1e-6 ? y / d : 0) * c;
+  // traffic colours: smoothed share of normal speed on road cells, stronger where slower
+  const kn = new Float64Array(N), rv = new Float64Array(N);
+  for (let k = 0; k < N; k++) if (isNum(g.r[k])) { kn[k] = 1; rv[k] = Math.min(+g.r[k], 1); }
+  const wS = gaussSmooth(kn, g.nx, g.ny, 0.7), rS = gaussSmooth(rv, g.nx, g.ny, 0.7), T = CONG.tgt;
+  for (let k = 0; k < N; k++) {
+    const w = wS[k], r = w > 1e-3 ? rS[k] / w : 1, c = speedRGB(r, S.cb), slow = clamp((0.92 - r) / 0.6, 0, 1);
+    T[4 * k] = c[0]; T[4 * k + 1] = c[1]; T[4 * k + 2] = c[2]; T[4 * k + 3] = 255 * clamp(w * 2.4, 0, 1) * (0.3 + 0.62 * slow);
   }
-  // congestion overlay from raw r
-  congCanvas.width = g.nx; congCanvas.height = g.ny;
-  const cx = congCanvas.getContext('2d'), im = cx.createImageData(g.nx, g.ny);
-  for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
-    const r = g.r[j * g.nx + i], o = 4 * ((g.ny - 1 - j) * g.nx + i); if (r === null || r === undefined || !Number.isFinite(+r)) continue;
-    const t = clamp((+r - 0.2) / 0.7, 0, 1); // red (stopped) -> amber -> green (free flow)
-    im.data[o] = t < .5 ? 220 : Math.round(220 - (t - .5) * 2 * 180); im.data[o + 1] = t < .5 ? Math.round(40 + t * 2 * 150) : 190; im.data[o + 2] = 50; im.data[o + 3] = Math.round(70 + 185 * (1 - t));
-  }
-  cx.putImageData(im, 0, 0); congTex.needsUpdate = true;
-  if (S.warp === 'time') fitTime();
+  if (CONG.first) { CONG.cur.set(T); CONG.first = false; } CONG.anim = 60;
 }
-function restOf(p) { const b = F.bbox; return [((p.lon - b.w) / (b.e - b.w) - 0.5) * F.Wm, ((p.lat - b.s) / (b.n - b.s) - 0.5) * F.Hm]; }
-function cellRest(k) { const i = k % F.nx, j = (k - i) / F.nx; return [((i + 0.5) / F.nx - 0.5) * F.Wm, ((j + 0.5) / F.ny - 0.5) * F.Hm]; }
-function warpXY(x, y) { // rest metres -> displayed (warped) position
-  const { M, Wm, Hm, Q, sheet } = MAP;
-  const a = clamp((x / Wm + 0.5) * (M - 1), 0, M - 1.0001), b = clamp((y / Hm + 0.5) * (M - 1), 0, M - 1.0001);
-  const a0 = Math.floor(a), b0 = Math.floor(b), u = a - a0, w = b - b0, v = b0 * M + a0, P0 = sheet.P0;
-  const D = (k, c) => Q[2 * k + c] - P0[2 * k + c];
-  const dx = (D(v, 0) * (1 - u) + D(v + 1, 0) * u) * (1 - w) + (D(v + M, 0) * (1 - u) + D(v + M + 1, 0) * u) * w;
-  const dy = (D(v, 1) * (1 - u) + D(v + 1, 1) * u) * (1 - w) + (D(v + M, 1) * (1 - u) + D(v + M + 1, 1) * u) * w;
-  return [x + dx, y + dy];
+function heightAt(x, y) { // rest metres -> displayed height
+  const { M, Wm, Hm, Zc, hill } = MAP, a = clamp((x / Wm + 0.5) * (M - 1), 0, M - 1.0001), b = clamp((y / Hm + 0.5) * (M - 1), 0, M - 1.0001);
+  const a0 = Math.floor(a), b0 = Math.floor(b), u = a - a0, w = b - b0, v = b0 * M + a0;
+  return ((Zc[v] * (1 - u) + Zc[v + 1] * u) * (1 - w) + (Zc[v + M] * (1 - u) + Zc[v + M + 1] * u) * w) * hill;
 }
-function unwarp(X, Y) { // displayed position -> rest metres (barycentric in the warped mesh)
-  const { sheet, Q } = MAP;
-  for (let t = 0; t < sheet.ta.length; t++) {
-    const a = sheet.ta[t], b = sheet.tb[t], c = sheet.tc[t];
-    const x1 = Q[2 * a], y1 = Q[2 * a + 1], x2 = Q[2 * b], y2 = Q[2 * b + 1], x3 = Q[2 * c], y3 = Q[2 * c + 1];
-    const den = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3); if (Math.abs(den) < 1e-9) continue;
-    const l1 = ((y2 - y3) * (X - x3) + (x3 - x2) * (Y - y3)) / den, l2 = ((y3 - y1) * (X - x3) + (x1 - x3) * (Y - y3)) / den, l3 = 1 - l1 - l2;
-    if (l1 >= -1e-6 && l2 >= -1e-6 && l3 >= -1e-6) {
-      const P0 = sheet.P0; return [l1 * P0[2 * a] + l2 * P0[2 * b] + l3 * P0[2 * c], l1 * P0[2 * a + 1] + l2 * P0[2 * b + 1] + l3 * P0[2 * c + 1]];
-    }
-  }
-  return null;
-}
-function fillLines(obj, polylines, segs = true) {
-  const arr = obj.geometry.attributes.position.array; let m = 0;
-  for (const pl of polylines) {
-    for (let k = 0; k < pl.length; k++) {
-      if (m + 6 > LMAX * 3) break;
-      const [x, y] = warpXY(pl[k][0], pl[k][1]);
-      if (segs && k > 0 && k < pl.length - 1) { arr[m++] = x; arr[m++] = y; arr[m++] = 1; }
-      arr[m++] = x; arr[m++] = y; arr[m++] = 1;
-    }
-  }
-  obj.geometry.setDrawRange(0, m / 3); obj.geometry.attributes.position.needsUpdate = true;
-}
-const straightPts = (A, B, n = 24) => Array.from({ length: n + 1 }, (_, k) => [A[0] + (B[0] - A[0]) * k / n, A[1] + (B[1] - A[1]) * k / n]);
 function stepMap() {
-  const { sheet, Q, T, V } = MAP, P = sheet.P, P0 = sheet.P0;
-  // elastic solver under a time budget; adaptive resolution
-  const t0 = performance.now(); let it = 0;
-  while (it < 40 && performance.now() - t0 < 9) { relaxSheet(sheet, 1); it++; }
-  const per = (performance.now() - t0) / it; MAP.iterMs = MAP.iterMs ? MAP.iterMs * 0.9 + per * 0.1 : per;
-  if (MAP.iterMs > 4 && MAP.M > 40 && !MAP.downsized) { MAP.downsized = true; buildMap(MAP.M > 60 ? 56 : 40); updateMapField(); return; }
-  const tgt = S.warp === 'time' ? T : P, k = 0.12;
-  for (let i = 0; i < 2 * V; i++) Q[i] += (tgt[i] - Q[i]) * k;
-  const pos = MAP.geo.attributes.position.array;
-  for (let v = 0; v < V; v++) { pos[3 * v] = Q[2 * v]; pos[3 * v + 1] = Q[2 * v + 1]; }
-  MAP.geo.attributes.position.needsUpdate = true;
-  // overlays in warped coordinates
-  const vis = S.showGeo; mapLines.fan.visible = mapLines.straight.visible = vis;
-  const O = cellRest(F.src);
-  if (vis) {
-    fillLines(mapLines.fan, F.paths.map(p => p.map(cellRest)));
-    fillLines(mapLines.straight, F.targets.map(t => straightPts(O, cellRest(t))));
-  }
-  mapLines.trip.visible = !!F.trip;
-  if (F.trip) fillLines(mapLines.trip, [F.trip.path.map(cellRest)], false);
-  const s = 9 / mapCam.zoom * (F.Hm / 6000) * (800 / Math.max(innerHeight, 400));
-  const o = warpXY(...restOf(S.origin)); mapO.position.set(o[0], o[1], 2); mapO.scale.setScalar(s * 6);
-  mapD.visible = !!S.dest; if (S.dest) { const d = warpXY(...restOf(S.dest)); mapD.position.set(d[0], d[1], 2); mapD.scale.setScalar(s * 6); }
-  drawMapLayers(s);
-}
-let mapView = { h: 1 };
-function resizeMapCam() {
-  const A = innerWidth / innerHeight, h = F ? Math.max(F.Hm, F.Wm / A) * 1.12 : 7000;
-  mapView.h = h; Object.assign(mapCam, { left: -h * A / 2, right: h * A / 2, top: h / 2, bottom: -h / 2 }); mapCam.updateProjectionMatrix();
-}
-let tween = null;
-function fitMap(ex, ey, cx, cy, anim = true) {
-  resizeMapCam(); const A = innerWidth / innerHeight, z = Math.min(mapView.h / (2 * ey * 1.05), mapView.h * A / (2 * ex * 1.05));
-  const to = { z: clamp(z, mapCtl.minZoom, mapCtl.maxZoom), x: cx, y: cy };
-  if (!anim) { mapCam.zoom = to.z; mapCam.position.set(cx, cy, 10); mapCtl.target.set(cx, cy, 0); mapCam.updateProjectionMatrix(); return; }
-  tween = { t0: performance.now(), from: { z: mapCam.zoom, x: mapCtl.target.x, y: mapCtl.target.y }, to };
-}
-function fitTime() {
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; const T = MAP.T;
-  for (let v = 0; v < MAP.V; v++) { x0 = Math.min(x0, T[2 * v]); x1 = Math.max(x1, T[2 * v]); y0 = Math.min(y0, T[2 * v + 1]); y1 = Math.max(y1, T[2 * v + 1]); }
-  fitMap((x1 - x0) / 2, (y1 - y0) / 2, (x0 + x1) / 2, (y0 + y1) / 2);
-}
-function stepTween(now) {
-  if (!tween) return; const u = clamp((now - tween.t0) / 700, 0, 1), e = u * u * (3 - 2 * u), f = tween.from, t = tween.to;
-  mapCam.zoom = f.z + (t.z - f.z) * e; const x = f.x + (t.x - f.x) * e, y = f.y + (t.y - f.y) * e;
-  mapCam.position.set(x, y, 10); mapCtl.target.set(x, y, 0); mapCam.updateProjectionMatrix(); if (u >= 1) tween = null;
-}
-let lastScale = 0;
-function updateScale(now) {
-  if (now - lastScale < 250) return; lastScale = now;
-  if (S.view !== 'map') { $('scale').style.display = 'none'; return; }
-  $('scale').style.display = '';
-  const pxPerM = innerHeight * mapCam.zoom / mapView.h, cmPx = 96 / 2.54, min = cmPx / pxPerM / M_PER_MIN;
-  $('scaletxt').textContent = `1 cm ≈ ${min < 1 ? min.toFixed(2) : min.toFixed(1)} min` + (S.warp === 'time' ? ' from origin' : ' at free flow');
+  const { V, Zc, Zt } = MAP, pos = MAP.geo.attributes.position.array, hill = clamp((ctl.getPolarAngle() - 0.12) / 0.6, 0, 1); MAP.hill = hill * hill * (3 - 2 * hill);
+  for (let v = 0; v < V; v++) { Zc[v] += (Zt[v] - Zc[v]) * 0.08; pos[3 * v + 2] = Zc[v] * MAP.hill; }
+  MAP.geo.attributes.position.needsUpdate = true; mapMat.uniforms.shade.value = MAP.hill;
+  if (CONG.anim > 0) { CONG.anim--; const c = CONG.cur, t = CONG.tgt, d = CONG.data; for (let k = 0; k < c.length; k++) { c[k] += (t[k] - c[k]) * 0.1; d[k] = c[k]; } CONG.tex.needsUpdate = true; }
 }
 
-// ---------- 3D RUBBER SHEET ----------
-const scene3 = new THREE.Scene(); scene3.background = new THREE.Color(0x0b0e14);
-const cam3 = new THREE.PerspectiveCamera(50, 1, 0.1, 200); cam3.position.set(0, 9, 10);
-const ctl3 = new OrbitControls(cam3, renderer.domElement); ctl3.enableDamping = true; ctl3.target.set(0, -0.8, 0); ctl3.maxPolarAngle = Math.PI * 0.49; ctl3.enabled = false;
-scene3.add(new THREE.AmbientLight(0xffffff, 0.55)); const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.position.set(3, 8, 5); scene3.add(sun);
-const lines3 = { fan: mkLines(0xffb347, 0.95), straight: mkLines(0xffffff, 0.22), trip: mkLines(0x22d3ee, 1, false) };
-Object.values(lines3).forEach(o => scene3.add(o));
-const o3 = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), new THREE.MeshBasicMaterial({ color: 0x22c55e })), d3 = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff3fa4 }));
-scene3.add(o3, d3);
-const h3 = nv => -S.depth * (nv - 1) * 0.6;
-function build3D() {
-  const { nx, ny } = F, W = 10 * F.Wm / Math.max(F.Wm, F.Hm), H = 10 * F.Hm / Math.max(F.Wm, F.Hm);
-  if (SHEET3) { scene3.remove(SHEET3.mesh, SHEET3.wire); SHEET3.geo.dispose(); }
-  const geo = new THREE.BufferGeometry(), pos = new Float32Array(nx * ny * 3), col = new Float32Array(nx * ny * 3), idx = [];
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const k = j * nx + i; pos[3 * k] = ((i + 0.5) / nx - 0.5) * W; pos[3 * k + 2] = -((j + 0.5) / ny - 0.5) * H;
-    if (i < nx - 1 && j < ny - 1) idx.push(k, k + 1, k + nx + 1, k, k + nx + 1, k + nx);
-  }
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(idx);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ wireframe: true, color: 0x000000, transparent: true, opacity: 0.1 }));
-  scene3.add(mesh, wire); SHEET3 = { nx, ny, W, H, geo, mesh, wire };
+// ---------- overlay: everything drawn on top of the map (lines, symbols, labels) ----------
+const ov = $('ov'), g2 = ov.getContext('2d'), PM = new THREE.Matrix4(); let pe = PM.elements, HIT = [], CLO_SCR = [];
+function proj(X, Y, Z) { const w = pe[3] * X + pe[7] * Y + pe[11] * Z + pe[15]; return [(0.5 + 0.5 * (pe[0] * X + pe[4] * Y + pe[8] * Z + pe[12]) / w) * VW, (0.5 - 0.5 * (pe[1] * X + pe[5] * Y + pe[9] * Z + pe[13]) / w) * VH]; }
+const R = (x, y) => proj(x, y, heightAt(x, y));
+const LL = (lat, lon) => R(...restOf({ lat, lon }));
+function drawIcon(c, kind, x, y, r) {
+  const col = { closure: '#D32F2F', roadwork: '#F57C00', lane: '#F57C00', congestion: '#F9A825' }[kind] || '#C2185B';
+  c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = col; c.fill(); c.lineWidth = 2; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#fff';
+  if (kind === 'closure') c.fillRect(x - r * .55, y - r * .17, r * 1.1, r * .34);
+  else if (kind === 'roadwork' || kind === 'lane') { c.beginPath(); c.moveTo(x - r * .13, y - r * .62); c.lineTo(x + r * .13, y - r * .62); c.lineTo(x + r * .42, y + r * .3); c.lineTo(x - r * .42, y + r * .3); c.closePath(); c.fill(); c.fillRect(x - r * .6, y + r * .34, r * 1.2, r * .2); c.fillStyle = col; c.fillRect(x - r * .32, y - r * .14, r * .64, r * .17); }
+  else if (kind === 'congestion') { c.fillStyle = '#3d2c00'; c.fillRect(x - r * .62, y - r * .1, r * 1.24, r * .4); c.beginPath(); c.moveTo(x - r * .38, y - r * .1); c.lineTo(x - r * .22, y - r * .46); c.lineTo(x + r * .22, y - r * .46); c.lineTo(x + r * .38, y - r * .1); c.fill(); for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * r * .36, y + r * .32, r * .16, 0, 7); c.fill(); } }
+  else { c.fillRect(x - r * .11, y - r * .6, r * .22, r * .72); c.beginPath(); c.arc(x, y + r * .42, r * .14, 0, 7); c.fill(); }
 }
-function to3(ci, cj, lift = 0.04) { const { W, H } = SHEET3; return [((ci + 0.5) / F.nx - 0.5) * W, h3(bilinear(F.n, F.nx, F.ny, ci, cj)) + lift, -((cj + 0.5) / F.ny - 0.5) * H]; }
-function fill3(obj, polys, segs = true) { // polys: arrays of [ci, cj]; subdivide so lines hug the surface
-  const arr = obj.geometry.attributes.position.array; let m = 0;
-  const put = p => { arr[m++] = p[0]; arr[m++] = p[1]; arr[m++] = p[2]; };
-  for (const pl of polys) for (let k = 0; k + 1 < pl.length && m + 60 < LMAX * 3; k++) {
-    for (let s = 0; s < 4; s++) {
-      const a = to3(pl[k][0] + (pl[k + 1][0] - pl[k][0]) * s / 4, pl[k][1] + (pl[k + 1][1] - pl[k][1]) * s / 4);
-      const b = to3(pl[k][0] + (pl[k + 1][0] - pl[k][0]) * (s + 1) / 4, pl[k][1] + (pl[k + 1][1] - pl[k][1]) * (s + 1) / 4);
-      if (segs) { put(a); put(b); } else { if (k === 0 && s === 0) put(a); put(b); }
-    }
+function drawBadge(c, x, y, txt, bg, fg = '#fff') { c.font = '700 11px system-ui,sans-serif'; const w = Math.max(22, c.measureText(txt).width + 10); c.fillStyle = bg; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.rect(x - w / 2, y - 8, w, 16); c.fill(); c.stroke(); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, y + .5); return w; }
+function drawOverlay(now) {
+  const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.round(VW * dpr), H = Math.round(VH * dpr);
+  if (ov.width !== W || ov.height !== H) { ov.width = W; ov.height = H; }
+  g2.setTransform(dpr, 0, 0, dpr, 0, 0); g2.clearRect(0, 0, VW, VH); g2.lineJoin = g2.lineCap = 'round';
+  cam.updateMatrixWorld(); PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); pe = PM.elements; HIT = []; CLO_SCR = [];
+  const ppm = pxPerM(), ink = dark ? '#f2f5fa' : '#1c2430', halo = dark ? 'rgba(14,17,22,.9)' : 'rgba(255,255,255,.95)', boxes = [];
+  const text = (x, y, s, col, font) => { g2.font = font; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.lineWidth = 3.5; g2.strokeStyle = halo; g2.strokeText(s, x, y); g2.fillStyle = col; g2.fillText(s, x, y); };
+  const free = (x, y, w, h) => { const b = [x - w / 2, y - h / 2, x + w / 2, y + h / 2]; if (boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) return false; boxes.push(b); return true; };
+  const line = (pts, w, col) => { g2.beginPath(); pts.forEach((p, k) => k ? g2.lineTo(p[0], p[1]) : g2.moveTo(p[0], p[1])); g2.lineWidth = w; g2.strokeStyle = col; g2.stroke(); };
+  // closed roads: red lines
+  if (S.showClo) for (const c of EV.clo) for (const l of c.rest) { const pts = l.map(p => R(p[0], p[1])); line(pts, 7, '#fff'); line(pts, 4, '#D32F2F'); CLO_SCR.push({ e: c.e, pts }); }
+  // minutes-away rings, only while a destination is chosen
+  if (S.showRings && (S.stops.length || S.pin)) for (const ring of F.rings) {
+    let top = null; g2.beginPath();
+    for (let k = 0; k < ring.rest.length; k += 4) { const a = R(ring.rest[k], ring.rest[k + 1]), b = R(ring.rest[k + 2], ring.rest[k + 3]); g2.moveTo(a[0], a[1]); g2.lineTo(b[0], b[1]); if (a[1] > 130 && a[0] > 40 && a[0] < VW - 40 && (!top || a[1] < top[1])) top = a; }
+    g2.lineWidth = 2; g2.strokeStyle = dark ? 'rgba(150,170,255,.6)' : 'rgba(70,90,220,.5)'; g2.stroke();
+    if (top && free(top[0], top[1] - 9, 50, 16)) text(top[0], top[1] - 9, ring.m + ' min', dark ? '#b9c6ff' : '#3f51d1', '700 12px system-ui,sans-serif');
   }
-  obj.geometry.setDrawRange(0, m / 3); obj.geometry.attributes.position.needsUpdate = true;
-}
-function update3D() {
-  if (!SHEET3 || SHEET3.nx !== F.nx || SHEET3.ny !== F.ny) build3D();
-  const pos = SHEET3.geo.attributes.position.array, col = SHEET3.geo.attributes.color.array;
-  for (let k = 0; k < F.n.length; k++) { pos[3 * k + 1] = h3(F.n[k]); const c = divColor(F.K[k] / F.kScale); col.set(c, 3 * k); }
-  SHEET3.geo.attributes.position.needsUpdate = SHEET3.geo.attributes.color.needsUpdate = true; SHEET3.geo.computeVertexNormals();
-  const cc = k => [k % F.nx, Math.floor(k / F.nx)], O = cc(F.src);
-  lines3.fan.visible = lines3.straight.visible = S.showGeo;
-  fill3(lines3.fan, F.paths.map(p => p.map(cc)));
-  fill3(lines3.straight, F.targets.map(t => [O, cc(t)]));
-  lines3.trip.visible = !!F.trip; if (F.trip) fill3(lines3.trip, [F.trip.path.map(cc)], false);
-  o3.position.set(...to3(...O, 0.1));
-  d3.visible = !!F.trip; if (F.trip) d3.position.set(...to3(...cc(F.trip.cell), 0.1));
-  draw3DLayers();
-}
-
-// ---------- 2D GEODESICS (top-down) ----------
-const c2d = $('c2d'), g2 = c2d.getContext('2d'); let fit2 = null;
-function draw2D() {
-  const dpr = Math.min(devicePixelRatio, 2), Wc = innerWidth, Hc = innerHeight;
-  c2d.width = Wc * dpr; c2d.height = Hc * dpr; g2.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g2.fillStyle = '#0b0e14'; g2.fillRect(0, 0, Wc, Hc);
-  const top = $('readout').getBoundingClientRect().bottom + 6, bot = Hc - ($('bar').offsetHeight + 8), availH = bot - top, availW = Wc - 12;
-  const sc = Math.min(availW / F.Wm, availH / F.Hm), rw = F.Wm * sc, rh = F.Hm * sc, rx = (Wc - rw) / 2, ry = top + (availH - rh) / 2;
-  fit2 = { rx, ry, rw, rh };
-  const off = document.createElement('canvas'); off.width = F.nx; off.height = F.ny;
-  const oc = off.getContext('2d'), im = oc.createImageData(F.nx, F.ny);
-  for (let j = 0; j < F.ny; j++) for (let i = 0; i < F.nx; i++) {
-    const c = divColor(F.K[j * F.nx + i] / F.kScale), o = 4 * ((F.ny - 1 - j) * F.nx + i), road = F.known[j * F.nx + i];
-    im.data[o] = c[0] * 255; im.data[o + 1] = c[1] * 255; im.data[o + 2] = c[2] * 255; im.data[o + 3] = road ? 255 : 150;
+  // route: thick blue with a white edge
+  if (ROUTE) for (const leg of ROUTE.legs) { const pts = leg.pts.map(p => R(p[0], p[1])); line(pts, 10, '#fff'); line(pts, 6, '#1a73e8'); }
+  // transit: small red dots with fading tails, route numbers when zoomed in
+  if (S.showTtc) for (const v of TT.veh.values()) {
+    const u = clamp((now - v.t0) / 30000, 0, 1), lat = v.flat + (v.lat - v.flat) * u, lon = v.flon + (v.lon - v.flon) * u; v.clat = lat; v.clon = lon;
+    if (!inBox(lat, lon)) continue; const p = LL(lat, lon); if (p[0] < -20 || p[1] < -20 || p[0] > VW + 20 || p[1] > VH + 20) continue;
+    const tr = v.trail.filter(q => inBox(q[0], q[1])).map(q => LL(q[0], q[1])); tr.push(p);
+    for (let k = 0; k + 1 < tr.length; k++) { g2.globalAlpha = 0.5 * (k + 1) / tr.length; line([tr[k], tr[k + 1]], 2.5, '#DA251D'); } g2.globalAlpha = 1;
+    if (ppm > 0.16) { drawBadge(g2, p[0], p[1], v.route, '#DA251D'); HIT.push({ sx: p[0], sy: p[1], r: 14, type: 'ttc', v }); }
+    else { g2.beginPath(); g2.arc(p[0], p[1], 4, 0, 7); g2.fillStyle = '#DA251D'; g2.fill(); g2.lineWidth = 1.5; g2.strokeStyle = '#fff'; g2.stroke(); HIT.push({ sx: p[0], sy: p[1], r: 8, type: 'ttc', v }); }
   }
-  oc.putImageData(im, 0, 0); g2.imageSmoothingEnabled = true; g2.drawImage(off, rx, ry, rw, rh);
-  const P = k => { const i = k % F.nx, j = (k - i) / F.nx; return [rx + (i + 0.5) / F.nx * rw, ry + (1 - (j + 0.5) / F.ny) * rh]; };
-  const poly = (pts, col, w, dash = []) => { g2.strokeStyle = col; g2.lineWidth = w; g2.setLineDash(dash); g2.beginPath(); pts.forEach((p, i) => i ? g2.lineTo(...p) : g2.moveTo(...p)); g2.stroke(); g2.setLineDash([]); };
-  const O = P(F.src);
-  if (S.showGeo) {
-    F.targets.forEach(t => poly([O, P(t)], 'rgba(20,24,34,.45)', 1, [4, 4]));
-    F.paths.forEach(p => poly(p.map(P), '#ff8c00', 1.8));
+  // road problems, grouped when they crowd
+  for (const c of getClusters(ppm)) {
+    const p = R(c.x, c.y); if (p[0] < -20 || p[1] < -20 || p[0] > VW + 20 || p[1] > VH + 20) continue;
+    const k = c.items[0].kind;
+    if (c.items.length === 1) { drawIcon(g2, k, p[0], p[1], 11); HIT.push({ sx: p[0], sy: p[1], r: 14, type: 'event', e: c.items[0].e }); }
+    else { drawIcon(g2, k, p[0], p[1], 12); drawBadge(g2, p[0] + 11, p[1] - 11, String(c.items.length), '#1f2530'); HIT.push({ sx: p[0], sy: p[1], r: 18, type: 'cluster', c }); }
+    boxes.push([p[0] - 12, p[1] - 12, p[0] + 12, p[1] + 12]);
   }
-  if (F.trip) poly(F.trip.path.map(P), '#00b8d9', 3);
-  g2.font = '11px system-ui'; g2.fillStyle = 'rgba(20,24,34,.8)';
-  for (const [name, pts] of Object.entries(SIM_CORRIDORS)) {
-    const q = pts[1], [ci, cj] = latLonToCell(S.grid, { lat: q[0], lon: q[1] }); g2.fillText(name, rx + (ci + 0.5) / F.nx * rw + 4, ry + (1 - (cj + 0.5) / F.ny) * rh - 4);
-  }
-  const ring = (p, c) => { g2.fillStyle = c; g2.beginPath(); g2.arc(p[0], p[1], 7, 0, 7); g2.fill(); g2.strokeStyle = '#fff'; g2.lineWidth = 2; g2.stroke(); };
-  draw2DLayers((lat, lon) => { const [ci, cj] = llCell(lat, lon); return [rx + (ci + 0.5) / F.nx * rw, ry + (1 - (cj + 0.5) / F.ny) * rh]; });
-  ring(O, '#16a34a'); if (F.trip) ring(P(F.trip.cell), '#db2777');
+  // pins: saved places, start, destination(s), me
+  const pinDot = (p, col, r = 9) => { g2.beginPath(); g2.arc(p[0], p[1], r, 0, 7); g2.fillStyle = col; g2.fill(); g2.lineWidth = 3; g2.strokeStyle = '#fff'; g2.stroke(); boxes.push([p[0] - r, p[1] - r, p[0] + r, p[1] + r]); };
+  for (const pl of PL) { if (!inBox(pl.lat, pl.lon)) continue; const p = LL(pl.lat, pl.lon); pinDot(p, '#7b3fe4', 10); g2.fillStyle = '#fff'; g2.font = '700 11px system-ui'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(pl.name.slice(0, 1).toUpperCase(), p[0], p[1] + .5);
+    if (free(p[0], p[1] + 19, pl.name.length * 7 + 8, 14)) text(p[0], p[1] + 19, pl.name, dark ? '#d5c2ff' : '#5a22c8', '700 12px system-ui,sans-serif'); HIT.push({ sx: p[0], sy: p[1], r: 18, type: 'place', pl }); }
+  if (S.originMode === 'pin' && (S.stops.length || S.pin || S.tab === 'routes')) { const p = LL(S.origin.lat, S.origin.lon); pinDot(p, '#22a559'); if (free(p[0], p[1] - 18, 40, 14)) text(p[0], p[1] - 18, 'Start', dark ? '#7be0a3' : '#12773c', '700 12px system-ui,sans-serif'); }
+  S.stops.forEach((st, k) => { const p = LL(st.lat, st.lon); pinDot(p, '#d81b60', 10); g2.fillStyle = '#fff'; g2.font = '700 11px system-ui'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(S.stops.length > 1 ? String(k + 1) : '', p[0], p[1] + .5); });
+  if (S.pin) pinDot(LL(S.pin.lat, S.pin.lon), '#d81b60', 8);
+  if (S.me) { const p = LL(S.me.lat, S.me.lon), q = 0; g2.beginPath(); g2.arc(p[0], p[1], 18, 0, 7); g2.fillStyle = 'rgba(26,115,232,.18)'; g2.fill(); pinDot(p, '#1a73e8', 8); }
+  // place names, drawn flat so they stay readable
+  if (S.showLabels) for (const l of REF) { if (l.pri > (ppm > 0.2 ? 3 : ppm > 0.11 ? 2 : 1)) continue; const p = LL(l.lat, l.lon); if (p[1] < 60 || p[1] > VH - dockH() || !free(p[0], p[1], l.name.length * 6.6 + 10, 16)) continue; text(p[0], p[1], l.name, dark ? 'rgba(230,236,245,.85)' : 'rgba(40,50,66,.85)', '600 12px system-ui,sans-serif'); }
 }
 
-// ---------- LIVE LAYERS: events (incidents, closures), Bike Share, weather ----------
-const EV = { rows: [], ok: null, err: '', ver: 0, wallKey: '', wallSet: null };
-const BK = { info: null, list: [], at: 0, err: '' };
-const WX = { d: null, err: '' };
-const inBox = (lat, lon, m = 0.002) => { const b = (S.grid && S.grid.bbox) || DEFAULT_BBOX; return lat >= b.s - m && lat <= b.n + m && lon >= b.w - m && lon <= b.e + m; };
-const llCell = (lat, lon) => { const b = F.bbox; return [(lon - b.w) / (b.e - b.w) * F.nx - 0.5, (lat - b.s) / (b.n - b.s) * F.ny - 0.5]; };
-const closures = () => S.showEv ? EV.rows.filter(e => e.kind === 'closure' && e.g.lines.length) : [];
-const incidents = () => S.showEv ? EV.rows.filter(e => e.g.pts.length && (e.kind !== 'closure' || !e.g.lines.length)) : [];
+// ---------- live layers: road events, transit, weather ----------
+const EV = { rows: [], ok: null, err: '', ver: 0, wallKey: '', wallSet: null, clo: [], marks: [], nClosed: 0, ckey: '', clusters: [] };
+const TT = { veh: new Map(), ok: null }, WX = { d: null, err: '' };
 function wallCells(g) {
   const key = `${EV.ver}|${g.nx}|${g.ny}|${JSON.stringify(g.bbox)}`;
-  if (EV.wallKey !== key) { EV.wallKey = key; EV.wallSet = rasterizeLines(EV.rows.filter(e => e.kind === 'closure').flatMap(e => e.g.lines), g.nx, g.ny, g.bbox); }
+  if (EV.wallKey !== key) { EV.wallKey = key; EV.wallSet = rasterizeLines(EV.rows.filter(e => e.k === 'closure').flatMap(e => e.g.lines), g.nx, g.ny, g.bbox); }
   return EV.wallSet;
 }
-// thick lines as triangle ribbons (WebGL ignores linewidth); plane 'xy' for the map, 'xz' for the 3D sheet
-const RMAX = 60000;
-function mkRibbon(color) {
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RMAX * 3), 3));
-  const o = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, depthTest: false, side: THREE.DoubleSide })); o.renderOrder = 4; o.frustumCulled = false; return o;
-}
-function fillRibbon(obj, polys, hw, xz = false) {
-  const arr = obj.geometry.attributes.position.array; let m = 0; const put = (x, y, z) => { arr[m++] = x; arr[m++] = y; arr[m++] = z; };
-  for (const pl of polys) for (let k = 0; k + 1 < pl.length && m + 18 <= RMAX * 3; k++) {
-    const a = pl[k], b = pl[k + 1], u = b[0] - a[0], v = xz ? b[2] - a[2] : b[1] - a[1], L = Math.hypot(u, v) || 1, px = -v / L * hw, py = u / L * hw;
-    const A1 = xz ? [a[0] + px, a[1], a[2] + py] : [a[0] + px, a[1] + py, a[2]], A2 = xz ? [a[0] - px, a[1], a[2] - py] : [a[0] - px, a[1] - py, a[2]];
-    const B1 = xz ? [b[0] + px, b[1], b[2] + py] : [b[0] + px, b[1] + py, b[2]], B2 = xz ? [b[0] - px, b[1], b[2] - py] : [b[0] - px, b[1] - py, b[2]];
-    put(...A1); put(...A2); put(...B1); put(...B1); put(...A2); put(...B2);
+function buildMarks() { // needs F for rest coordinates
+  if (!F) return; EV.clo = []; EV.marks = []; const allLines = EV.rows.filter(e => e.k === 'closure').flatMap(e => e.g.lines);
+  for (const e of EV.rows) {
+    let at = null;
+    if (e.k === 'closure' && e.g.lines.length) { EV.clo.push({ e, rest: e.g.lines.map(l => l.map(q => restOf({ lon: q[0], lat: q[1] }))) }); const l = e.g.lines[0]; at = l[Math.floor(l.length / 2)]; if (l.length === 2) at = [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2]; }
+    else if (e.g.pts.length) { at = e.g.pts[0]; if (e.k === 'closure' && distToLinesM(at[0], at[1], allLines) < 60) continue; } // Esri lists each closure twice: once as a line, once as a point
+    if (!at || !inBox(at[1], at[0])) continue; const [x, y] = restOf({ lon: at[0], lat: at[1] }); EV.marks.push({ x, y, e, kind: e.k, major: eventMajor(e) });
   }
-  obj.geometry.setDrawRange(0, m / 3); obj.geometry.attributes.position.needsUpdate = true; obj.visible = m > 0;
+  EV.nClosed = EV.marks.filter(m => m.kind === 'closure').length; EV.ckey = '';
 }
-const IMAX = 800, _m4 = new THREE.Matrix4(), _c = new THREE.Color();
-function mkInst(geom, color, order, n = IMAX) {
-  const o = new THREE.InstancedMesh(geom, new THREE.MeshBasicMaterial({ color, depthTest: false }), n); o.renderOrder = order; o.frustumCulled = false; o.count = 0; return o;
-}
-const circ = new THREE.CircleGeometry(1, 18);
-const mapL = { clo: mkRibbon(0xe0141e), incO: mkInst(circ, 0xffffff, 6), incI: mkInst(circ, 0xff6a00, 7), bkO: mkInst(circ, 0x111111, 4), bkI: mkInst(circ, 0xffffff, 5) };
-Object.values(mapL).forEach(o => mapScene.add(o));
-const sph = new THREE.SphereGeometry(1, 12, 8);
-const l3 = { clo: mkRibbon(0xff2a2a), inc: mkInst(sph, 0xff6a00, 7), bk: mkInst(sph, 0xffffff, 5) };
-Object.values(l3).forEach(o => scene3.add(o));
-// densify lon/lat polylines in rest metres so they bend with the warp
-function restPolys(lines, step = 60) {
-  return lines.map(l => { const out = []; for (let k = 0; k < l.length; k++) {
-    const p = restOf({ lon: l[k][0], lat: l[k][1] }); if (k) { const q = out[out.length - 1], n = Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / step); for (let t = 1; t < n; t++) out.push([q[0] + (p[0] - q[0]) * t / n, q[1] + (p[1] - q[1]) * t / n]); }
-    out.push(p); } return out; });
-}
-function drawMapLayers(s) {
-  const cl = closures();
-  fillRibbon(mapL.clo, restPolys(cl.flatMap(e => e.g.lines)).map(pl => pl.map(p => [...warpXY(p[0], p[1]), 1.5])), s * 2.4);
-  const inc = incidents().flatMap(e => e.g.pts); let c = 0;
-  for (const p of inc) { if (c >= IMAX) break; const [x, y] = warpXY(...restOf({ lon: p[0], lat: p[1] }));
-    mapL.incO.setMatrixAt(c, _m4.makeScale(s * 4.2, s * 4.2, 1).setPosition(x, y, 2)); mapL.incI.setMatrixAt(c, _m4.makeScale(s * 3, s * 3, 1).setPosition(x, y, 2)); c++; }
-  mapL.incO.count = mapL.incI.count = c; mapL.incO.instanceMatrix.needsUpdate = mapL.incI.instanceMatrix.needsUpdate = true;
-  let b = 0;
-  if (S.showBike) for (const st of BK.list) { if (b >= IMAX) break; const sty = bikeStyle(st.bikes, st.open), [x, y] = warpXY(...restOf(st));
-    mapL.bkO.setMatrixAt(b, _m4.makeScale(s * (sty.r + 0.9), s * (sty.r + 0.9), 1).setPosition(x, y, 1.8)); mapL.bkI.setMatrixAt(b, _m4.makeScale(s * sty.r, s * sty.r, 1).setPosition(x, y, 1.8));
-    mapL.bkI.setColorAt(b, _c.setHex(sty.color)); b++; }
-  mapL.bkO.count = mapL.bkI.count = b; mapL.bkO.instanceMatrix.needsUpdate = mapL.bkI.instanceMatrix.needsUpdate = true; if (mapL.bkI.instanceColor) mapL.bkI.instanceColor.needsUpdate = true;
-}
-function draw3DLayers() {
-  if (!SHEET3) return;
-  const at = (lat, lon, lift) => to3(...llCell(lat, lon), lift);
-  const polys = closures().flatMap(e => e.g.lines).map(l => { const out = []; for (let k = 0; k < l.length; k++) {
-    if (k) { const q = l[k - 1], n = Math.max(1, Math.ceil(Math.hypot(...llCell(l[k][1], l[k][0]).map((v, i) => v - llCell(q[1], q[0])[i])) * 3)); for (let t = 1; t < n; t++) out.push(at(q[1] + (l[k][1] - q[1]) * t / n, q[0] + (l[k][0] - q[0]) * t / n, 0.06)); }
-    out.push(at(l[k][1], l[k][0], 0.06)); } return out; });
-  fillRibbon(l3.clo, polys, 0.05, true);
-  let c = 0; for (const p of incidents().flatMap(e => e.g.pts)) { if (c >= IMAX) break; const [x, y, z] = at(p[1], p[0], 0.1); l3.inc.setMatrixAt(c++, _m4.makeScale(0.05, 0.05, 0.05).setPosition(x, y, z)); }
-  l3.inc.count = c; l3.inc.instanceMatrix.needsUpdate = true;
-  let b = 0; if (S.showBike) for (const st of BK.list) { if (b >= IMAX) break; const sty = bikeStyle(st.bikes, st.open), r = 0.012 * sty.r, [x, y, z] = at(st.lat, st.lon, r);
-    l3.bk.setMatrixAt(b, _m4.makeScale(r, r, r).setPosition(x, y, z)); l3.bk.setColorAt(b, _c.setHex(sty.color)); b++; }
-  l3.bk.count = b; l3.bk.instanceMatrix.needsUpdate = true; if (l3.bk.instanceColor) l3.bk.instanceColor.needsUpdate = true;
-}
-function draw2DLayers(P) {
-  const hex = c => '#' + c.toString(16).padStart(6, '0');
-  if (S.showBike) for (const st of BK.list) { const sty = bikeStyle(st.bikes, st.open), [x, y] = P(st.lat, st.lon); g2.fillStyle = hex(sty.color); g2.strokeStyle = '#111'; g2.lineWidth = 1; g2.beginPath(); g2.arc(x, y, sty.r * 1.1, 0, 7); g2.fill(); g2.stroke(); }
-  g2.strokeStyle = '#e0141e'; g2.lineWidth = 5; g2.lineCap = 'round';
-  for (const l of closures().flatMap(e => e.g.lines)) { g2.beginPath(); l.forEach((q, i) => { const [x, y] = P(q[1], q[0]); i ? g2.lineTo(x, y) : g2.moveTo(x, y); }); g2.stroke(); }
-  for (const p of incidents().flatMap(e => e.g.pts)) { const [x, y] = P(p[1], p[0]); g2.fillStyle = '#ff6a00'; g2.strokeStyle = '#fff'; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(x, y, 3.5, 0, 7); g2.fill(); g2.stroke(); }
-}
-// screen position of a lon/lat in the current view
-function screenOf(lat, lon) {
-  if (S.view === 'map') { const [x, y] = warpXY(...restOf({ lat, lon })), v = new THREE.Vector3(x, y, 0).project(mapCam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }
-  if (S.view === '3d') { if (!SHEET3) return null; const v = new THREE.Vector3(...to3(...llCell(lat, lon), 0.06)).project(cam3); return v.z > 1 ? null : [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }
-  if (!fit2) return null; const [ci, cj] = llCell(lat, lon); return [fit2.rx + (ci + 0.5) / F.nx * fit2.rw, fit2.ry + (1 - (cj + 0.5) / F.ny) * fit2.rh];
-}
-function pickFeature(sx, sy, tol = 22) {
-  if (!F) return null; let best = null, bd = tol;
-  const consider = (d, item) => { if (d < bd) { bd = d; best = item; } };
-  for (const e of closures()) for (const l of e.g.lines) { let prev = null; for (const q of l) { const p = screenOf(q[1], q[0]); if (p && prev) {
-    const vx = p[0] - prev[0], vy = p[1] - prev[1], t = clamp(((sx - prev[0]) * vx + (sy - prev[1]) * vy) / (vx * vx + vy * vy || 1), 0, 1);
-    consider(Math.hypot(sx - prev[0] - t * vx, sy - prev[1] - t * vy), { type: 'event', e }); } prev = p; } }
-  for (const e of incidents()) for (const q of e.g.pts) { const p = screenOf(q[1], q[0]); if (p) consider(Math.hypot(sx - p[0], sy - p[1]) - 4, { type: 'event', e }); }
-  if (S.showBike) for (const st of BK.list) { const p = screenOf(st.lat, st.lon); if (p) consider(Math.hypot(sx - p[0], sy - p[1]) + 3, { type: 'bike', st }); }
-  return best;
-}
-const fmtT = v => { const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : null; };
-function showInfo(hit) {
-  const body = $('infoBody'); body.textContent = '';
-  const add = (tag, text, cls) => { const el = document.createElement(tag); el.textContent = text; if (cls) el.className = cls; body.appendChild(el); };
-  if (hit.type === 'event') {
-    const e = hit.e;
-    add('h4', `${e.kind === 'closure' ? 'Closure' : 'Incident'}${e.event_type ? ' · ' + e.event_type : ''}${e.severity != null && e.severity !== '' ? ' · severity ' + e.severity : ''}`);
-    add('div', e.description || '(no description)');
-    const st = fmtT(e.starts_at), en = fmtT(e.ends_at), up = fmtT(e.updated_at);
-    add('div', [st ? 'from ' + st : '', en ? 'until ' + en : 'no end time', up ? 'updated ' + up : '', e.source ? 'source ' + e.source : ''].filter(Boolean).join(' · '), 'mut');
-    if (e.kind === 'closure' && S.wallsOn) add('div', `Treated as a wall for geodesics (n = ${N_WALL} on its cells).`, 'mut');
-  } else {
-    const st = hit.st;
-    add('h4', 'Bike Share · ' + st.name);
-    add('div', `${st.bikes} bikes${st.ebikes ? ` (${st.ebikes} e-bikes)` : ''} · ${st.docks} free docks${st.cap ? ` · capacity ${st.cap}` : ''}${st.open ? '' : ' · not renting'}`);
-    add('div', 'station ' + st.id + (BK.at ? ' · status ' + new Date(BK.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''), 'mut');
-  }
-  $('info').classList.add('open'); placeFab();
-}
-const hideInfo = () => { $('info').classList.remove('open'); placeFab(); };
-// keep the layers button above whichever bottom panel is open
-function placeFab() {
-  let top = innerHeight - $('bar').offsetHeight;
-  for (const id of ['layers', 'settings', 'info']) if ($(id).classList.contains('open')) top = Math.min(top, $(id).getBoundingClientRect().top);
-  $('layersBtn').style.bottom = (innerHeight - top + 30 - ($('layers').classList.contains('open') || $('settings').classList.contains('open') || $('info').classList.contains('open') ? 22 : 0)) + 'px';
-}
-$('infoX').onclick = hideInfo;
-function layersChanged() { if (!F) return; recompute(); if (S.view === 'map' && MAP) stepMap(); }
-function updateLegend() {
-  const nc = closures().length, ni = incidents().length;
-  const evTxt = EV.ok === false ? `Events: table not available yet (${EV.err}).` : EV.ok === null ? 'Events: loading…' : `${ni} incidents, ${nc} closures in view.`;
-  $('lgd').innerHTML = `<div><i class="sw-inc"></i>incident · <i class="sw-clo"></i>closure — tap for details</div>
-    <div><b>Walls:</b> ${S.wallsOn ? 'on' : 'off'} — closure cells get n = ${N_WALL} for geodesics only (fan, trip, time map); curvature K and the sheet ignore them.</div>
-    <div><i class="sw-bk"></i>Bike Share: dot size = bikes; red 0, amber 1–4, green 5+, grey not renting. ${BK.err ? 'Error: ' + BK.err : BK.list.length + ' stations'}</div>
-    <div>${evTxt} Ontario 511: needs an API key (not wired).</div>`;
-  placeFab();
+function getClusters(ppm) {
+  const cell = 2 ** Math.ceil(Math.log2(46 / ppm)), key = [EV.ver, cell, S.showClo, S.showInc, S.showMinor].join();
+  if (EV.ckey !== key) { EV.ckey = key; const out = [];
+    for (const k of ['closure', 'roadwork', 'lane', 'crash', 'hazard', 'incident', 'congestion']) { const it = EV.marks.filter(m => m.kind === k && (k === 'closure' ? S.showClo : S.showInc && (m.major || S.showMinor))); out.push(...clusterPoints(it, cell)); }
+    EV.clusters = out; }
+  return EV.clusters;
 }
 async function loadEvents() {
   if (!sb) return;
   try {
-    const { data, error } = await sb.from(CONFIG.EVENTS_TABLE).select('*').limit(3000);
-    if (error) throw error;
-    EV.rows = activeEvents(data, Date.now()).map(e => ({ ...e, kind: String(e.kind || '').toLowerCase(), g: parseGeom(e.geom) }))
-      .filter(e => e.g.pts.some(p => inBox(p[1], p[0])) || e.g.lines.some(l => l.some(p => inBox(p[1], p[0]))));
+    const { data, error } = await sb.from(CONFIG.EVENTS_TABLE).select('*').limit(3000); if (error) throw error;
+    EV.rows = activeEvents(data, Date.now()).map(e => ({ ...e, k: eventKind(e), g: parseGeom(e.geom) })).filter(e => e.g.pts.some(p => inBox(p[1], p[0], .002)) || e.g.lines.some(l => l.some(p => inBox(p[1], p[0], .002))));
     EV.ok = true; EV.err = '';
   } catch (e) { EV.ok = false; EV.err = e.message || String(e); EV.rows = []; }
-  EV.ver++; updateLegend(); layersChanged();
+  EV.ver++; recompute(); buildMarks(); updateUI();
 }
-let evChan = null;
 function startEvents() {
-  if (!sb || startEvents.on) return; startEvents.on = true;
-  loadEvents(); setInterval(loadEvents, 120e3);
-  try { evChan = sb.channel('traffic_events_changes').on('postgres_changes', { event: '*', schema: 'public', table: CONFIG.EVENTS_TABLE }, () => { clearTimeout(startEvents.t); startEvents.t = setTimeout(loadEvents, 1500); }).subscribe(); } catch { /* table may not exist yet */ }
+  if (!sb || startEvents.on) return; startEvents.on = true; loadEvents(); setInterval(loadEvents, 120e3);
+  try { sb.channel('traffic_events_changes').on('postgres_changes', { event: '*', schema: 'public', table: CONFIG.EVENTS_TABLE }, () => { clearTimeout(startEvents.t); startEvents.t = setTimeout(loadEvents, 1500); }).subscribe(); } catch { /* realtime optional */ }
 }
 // STUB: Ontario 511 (https://511on.ca/api/v2/get/event?format=json) returns 400 "Invalid Key" without a developer key (checked 2026-12-10).
-// Once CONFIG.ON511_KEY is set, fetch it here, map rows to { kind, description, starts_at, ends_at, geom } and merge into EV.rows. CORS unverified.
 async function load511() { if (!CONFIG.ON511_KEY) return; /* not implemented until a key exists */ }
-async function loadBikes() {
-  if (!S.showBike) return;
+async function loadTtc() {
+  if (!sb || !S.showTtc) return;
   try {
-    if (!BK.info) { const r = await fetch(CONFIG.GBFS + 'station_information'); if (!r.ok) throw new Error('station_information ' + r.status); BK.info = await r.json(); }
-    const r = await fetch(CONFIG.GBFS + 'station_status'); if (!r.ok) throw new Error('station_status ' + r.status);
-    BK.list = bikeStations(BK.info, await r.json(), (S.grid && S.grid.bbox) || DEFAULT_BBOX); BK.at = Date.now(); BK.err = '';
-  } catch (e) { BK.err = e.message || String(e); }
-  updateLegend(); if (S.view === 'geo' && F) draw2D(); if (S.view === '3d' && F) update3D();
+    const b = DEFAULT_BBOX, { data, error } = await sb.from(CONFIG.TTC_TABLE).select('*').gte('lat', b.s).lte('lat', b.n).gte('lon', b.w).lte('lon', b.e).gte('observed_at', new Date(Date.now() - 4 * 60e3).toISOString()).limit(1500); if (error) throw error;
+    const now = performance.now(), seen = new Set();
+    for (const r of data || []) { const id = String(r.vehicle_id); seen.add(id); let v = TT.veh.get(id);
+      if (!v) TT.veh.set(id, v = { id, flat: +r.lat, flon: +r.lon, clat: +r.lat, clon: +r.lon, trail: [] });
+      else if (v.lat !== +r.lat || v.lon !== +r.lon) { v.trail.push([v.clat, v.clon]); if (v.trail.length > 6) v.trail.shift(); v.flat = v.clat; v.flon = v.clon; v.t0 = now; }
+      Object.assign(v, { lat: +r.lat, lon: +r.lon, route: String(r.route_id ?? '?'), bearing: r.bearing, speed: r.speed, occ: r.occupancy, at: r.observed_at }); v.t0 ??= now; }
+    for (const id of [...TT.veh.keys()]) if (!seen.has(id)) TT.veh.delete(id);
+    if (TT.ok === null) { const tr = await sb.from(CONFIG.TTC_TRAIL).select('*').gte('observed_at', new Date(Date.now() - 6 * 60e3).toISOString()).order('observed_at', { ascending: true }).limit(5000);
+      for (const q of tr.data || []) { const v = TT.veh.get(String(q.vehicle_id)); if (v && v.trail.length < 6 && distM(q.lat, q.lon, v.lat, v.lon) < 1500) v.trail.push([+q.lat, +q.lon]); } }
+    TT.ok = true;
+  } catch { TT.ok = false; }
 }
 async function loadWx() {
   try {
     let j = await (await fetch(`${CONFIG.WX_URL}&identifier=${CONFIG.WX_ID}`)).json(), f = (j.features || []).find(f => f.properties && f.properties.name && f.properties.name.en === 'Toronto');
-    if (!f) { j = await (await fetch(CONFIG.WX_URL + '&limit=1000')).json(); f = (j.features || []).find(f => f.properties && f.properties.name && f.properties.name.en === 'Toronto' && /^on-/.test(f.properties.identifier)); }
     if (!f) throw new Error('Toronto not found');
     WX.d = wxSummary(f.properties); WX.err = '';
   } catch (e) { WX.err = e.message || String(e); }
-  renderWx();
-}
-function renderWx() {
-  const el = $('wx'); el.style.display = S.showWx ? '' : 'none'; el.textContent = '';
-  if (WX.err) { el.textContent = 'Weather unavailable (' + WX.err + ')'; el.className = 'mut'; return; }
-  if (!WX.d) return; el.className = ''; const d = WX.d;
-  const main = document.createElement('span'); main.textContent = `${d.temp !== null ? d.temp.toFixed(1) + '°C' : '–'} ${d.cond}${d.wind ? ' · wind ' + d.wind : ''}`; el.appendChild(main);
-  for (const w of d.warnings) { const a = document.createElement('div'); a.className = 'warn'; a.textContent = '⚠ ' + w.text; el.appendChild(a); }
-}
-function setFeedButtons() {
-  const has = f => hist.some(h => sourceFamily(h.source) === f), live = S.source === 'live';
-  [['fTomtom', 'tomtom'], ['fEsri', 'esri'], ['fBlend', 'blend']].forEach(([id, f]) => { $(id).classList.toggle('on', S.feed === f); $(id).disabled = !live || (f !== 'blend' && !has(f)); });
-}
-async function setFeed(f) { S.feed = f; S.follow = true; setFeedButtons(); if (S.source !== 'live') return; syncSlider(); try { await loadAt(timeline().length - 1); } catch (e) { setNote('Feed load failed: ' + e.message); } }
-$('fTomtom').onclick = () => setFeed('tomtom'); $('fEsri').onclick = () => setFeed('esri'); $('fBlend').onclick = () => setFeed('blend');
-$('layersBtn').onclick = () => { $('layers').classList.toggle('open'); $('layersBtn').classList.toggle('on'); $('settings').classList.remove('open'); $('gear').classList.remove('on'); $('info').classList.remove('open'); updateLegend(); placeFab(); };
-const ltog = (id, key, fn) => { $(id).classList.toggle('on', S[key]); $(id).onclick = () => { S[key] = !S[key]; $(id).classList.toggle('on', S[key]); fn(); updateLegend(); }; };
-ltog('lEv', 'showEv', layersChanged); ltog('lWall', 'wallsOn', layersChanged); ltog('lBike', 'showBike', () => { if (S.showBike && !BK.list.length) loadBikes(); layersChanged(); }); ltog('lWx', 'showWx', renderWx);
-
-// ---------- readout ----------
-function updateReadout() {
-  const live = S.source === 'live';
-  $('badge').className = 'badge ' + (live ? 'live' : 'sim'); $('badge').textContent = live ? 'LIVE' : 'SIM';
-  const FN = { tomtom: 'TomTom', esri: 'Esri' }, parts = (S.grid.parts || []).map(f => FN[f] || f);
-  const feedTxt = S.feed === 'blend' ? `Blend (${parts.join('+') || '–'})` : (FN[S.feed] || S.feed);
-  $('ts').textContent = live ? feedTxt + (S.grid.sampledAt ? ' · ' + new Date(S.grid.sampledAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '') : 'sim ' + fmtH(S.hour);
-  const nw = F.walls ? F.walls.size : 0, ev = S.showEv && EV.ok ? ` · ${incidents().length} inc · ${closures().length} closures${S.wallsOn && nw ? ' (walls)' : ''}` : '';
-  $('stats').textContent = `mean n ${F.meanN.toFixed(2)} · max K ${(F.maxK * 1e6).toFixed(2)} km⁻² · ${S.view === 'map' ? (S.warp === 'time' ? 'time map' : 'elastic') : S.view === '3d' ? 'rubber sheet' : 'geodesics'}${ev}`;
-  const t = F.trip;
-  $('trip').innerHTML = t ? `Origin → dest <b>${t.geo.toFixed(1)} min</b> <span class="mut">(straight line ${t.straight.toFixed(1)} · free flow ${t.free.toFixed(1)})</span>` : '<span class="mut">Tap to set a destination</span>';
-  $('tlabel').textContent = live ? (S.follow ? 'live' : 'history') : fmtH(S.hour);
+  updateUI();
 }
 
-// ---------- input ----------
-function setNote(s) { $('note').textContent = s; }
+// ---------- cards ----------
+let cardClose = null;
+function openCard(title, lines, actions = [], onClose = null, body = null) {
+  if (cardClose) { const f = cardClose; cardClose = null; f(); }
+  const b = $('cardBody'); b.textContent = ''; b.appendChild(el('h4', '', title));
+  for (const l of lines) if (l) { const d = el('div', 'l'); if (typeof l === 'string') d.textContent = l; else d.appendChild(l); b.appendChild(d); }
+  if (body) b.appendChild(body);
+  if (actions.length) { const p = el('div', 'pills'); for (const a of actions) { const x = el('button', 'pill' + (a.pri ? ' pri' : '') + (a.danger ? ' danger' : ''), a.label); x.onclick = a.fn; p.appendChild(x); } b.appendChild(p); }
+  cardClose = onClose; $('card').classList.add('open'); document.body.classList.add('card-open'); setSheet(false);
+}
+function closeCard() { $('card').classList.remove('open'); document.body.classList.remove('card-open'); const f = cardClose; cardClose = null; if (f) f(); }
+$('cardX').onclick = closeCard;
+const fmtT = v => { const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : null; };
+function showEvent(e) {
+  const at = e.g.pts[0] || (e.g.lines[0] && e.g.lines[0][0]), where = at ? nearName({ lat: at[1], lon: at[0] }).replace(/^Near /, 'near ') : '', en = fmtT(e.ends_at), st = fmtT(e.starts_at);
+  openCard([eventTitle(e), where, en ? 'until ' + en : ''].filter(Boolean).join(' · '), [e.description || '', [st ? 'Since ' + st : '', e.k === 'closure' && S.wallsOn ? 'Routes go around it' : ''].filter(Boolean).join(' · ')]);
+}
+function speedLine(p) { const [ci, cj] = latLonToCell(S.grid, p), r = localSpeed(S.grid.r, S.grid.nx, S.grid.ny, ci, cj, 1), c = speedClass(r); return c ? `Traffic here: ${c.label.toLowerCase()} (about ${Math.round(r * FREE_FLOW_KMH)} km/h now, usually around ${FREE_FLOW_KMH} km/h)` : 'No traffic reading right here.'; }
+function tripLine(p) { const t = timesTo(p); return distM(S.origin.lat, S.origin.lon, p.lat, p.lon) < 80 ? 'This is where you start from.' : `${fmtMin(t.now)} from ${S.originName} right now · ${delayText(t.now, t.normal)}`; }
+function goTo(p, name) { S.stops = [{ lat: p.lat, lon: p.lon, name }]; S.pin = null; cardClose = null; closeCard(); setTab('routes'); recompute(); }
+function showPin(ll) {
+  S.pin = ll; const name = nearName(ll);
+  openCard(name, [tripLine(ll), speedLine(ll)], [{ label: 'Directions', pri: true, fn: () => goTo(ll, name) }, { label: 'Save place', fn: () => editPlace(ll) }, { label: 'Start here', fn: () => { setStartPin(ll); closeCard(); } }], () => { S.pin = null; });
+}
+function showPlace(pl) {
+  openCard(pl.name, [tripLine(pl), speedLine(pl)], [{ label: 'Directions', pri: true, fn: () => goTo(pl, pl.name) }, { label: 'Start here', fn: () => { S.originMode = pl.id; closeCard(); recompute(); } },
+    { label: 'Rename', fn: () => editPlace(pl, pl) }, { label: 'Delete', danger: true, fn: () => { PL = PL.filter(p => p.id !== pl.id); LS.set('tc_places', PL); closeCard(); recompute(); } }]);
+}
+function editPlace(ll, existing = null, name = '') {
+  const box = el('div'), inp = el('input'); inp.id = 'pname'; inp.placeholder = 'Name this place'; inp.value = existing ? existing.name : name; inp.maxLength = 30; inp.style.width = '100%'; inp.style.marginTop = '8px';
+  const chips = el('div', 'pills'); chips.style.marginTop = '8px'; for (const n of ['Home', 'Work', 'Gym', 'School']) { const c = el('button', 'pill', n); c.onclick = () => { inp.value = n; }; chips.appendChild(c); }
+  box.append(inp, chips);
+  openCard(existing ? 'Rename place' : 'Save this place', [nearName(ll)], [{ label: 'Save', pri: true, fn: () => {
+    const nm = inp.value.trim() || 'My place';
+    if (existing) existing.name = nm; else PL.push({ id: 'p' + Date.now().toString(36), name: nm, lat: ll.lat, lon: ll.lon });
+    LS.set('tc_places', PL); closeCard(); recompute(); toast(`Saved "${nm}"`);
+  } }, { label: 'Cancel', fn: closeCard }], () => { S.pin = null; }, box);
+}
+function setStartPin(ll) { S.pinStart = { lat: ll.lat, lon: ll.lon }; S.originMode = 'pin'; S.pickStart = false; recompute(); }
+
+// ---------- taps ----------
+function tapLL(sx, sy) {
+  if (!MAP) return null; MAP.geo.computeBoundingSphere(); MAP.geo.computeBoundingBox();
+  const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(sx / VW * 2 - 1, -(sy / VH) * 2 + 1), cam);
+  const h = rc.intersectObject(MAP.mesh)[0]; if (!h) return null; const b = F.bbox;
+  return { lon: b.w + (h.point.x / F.Wm + 0.5) * (b.e - b.w), lat: b.s + (h.point.y / F.Hm + 0.5) * (b.n - b.s) };
+}
+function pickFeature(sx, sy) {
+  let best = null, bd = Infinity;
+  for (const h of HIT) { const d = Math.hypot(sx - h.sx, sy - h.sy); if (d < Math.max(h.r + 8, 24) && d - (h.type === 'ttc' ? -6 : 0) < bd) { bd = d; best = h; } }
+  if (best) return best;
+  for (const c of CLO_SCR) for (let k = 0; k + 1 < c.pts.length; k++) { const a = c.pts[k], b = c.pts[k + 1], vx = b[0] - a[0], vy = b[1] - a[1], t = clamp(((sx - a[0]) * vx + (sy - a[1]) * vy) / (vx * vx + vy * vy || 1), 0, 1);
+    if (Math.hypot(sx - a[0] - t * vx, sy - a[1] - t * vy) < 18) return { type: 'event', e: c.e }; }
+  return null;
+}
 function handleTap(sx, sy) {
-  if (!F) return; let ll = null;
-  const hit = pickFeature(sx, sy); if (hit) { showInfo(hit); return; }
-  if ($('info').classList.contains('open')) { hideInfo(); return; }
-  if (S.view === 'map') {
-    const v = new THREE.Vector3(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1, 0).unproject(mapCam), r = unwarp(v.x, v.y);
-    if (r) { const b = F.bbox; ll = { lon: b.w + (r[0] / F.Wm + 0.5) * (b.e - b.w), lat: b.s + (r[1] / F.Hm + 0.5) * (b.n - b.s) }; }
-  } else if (S.view === '3d' && SHEET3) {
-    const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1), cam3);
-    const hit = rc.intersectObject(SHEET3.mesh)[0];
-    if (hit) ll = cellToLatLon(S.grid, (hit.point.x / SHEET3.W + 0.5) * F.nx - 0.5, (-hit.point.z / SHEET3.H + 0.5) * F.ny - 0.5);
-  } else if (fit2) {
-    const u = (sx - fit2.rx) / fit2.rw, w = 1 - (sy - fit2.ry) / fit2.rh;
-    if (u >= 0 && u <= 1 && w >= 0 && w <= 1) ll = cellToLatLon(S.grid, u * F.nx - 0.5, w * F.ny - 0.5);
+  if (!F) return; $('statusPop').classList.remove('open');
+  const hit = pickFeature(sx, sy);
+  if (hit) {
+    if (hit.type === 'event') showEvent(hit.e);
+    else if (hit.type === 'place') showPlace(hit.pl);
+    else if (hit.type === 'ttc') { const v = hit.v, k = ttcKind(v.route), fr = freshness(v.at); openCard(`${k} · route ${v.route}`, [[compass(v.bearing) ? 'Heading ' + compass(v.bearing) : '', isNum(v.speed) ? `about ${Math.round(v.speed * 3.6)} km/h` : '', fr.label ? 'seen ' + fr.label : ''].filter(Boolean).join(' · '), 'A TTC vehicle, shown where it was last reported.']); }
+    else if (hit.type === 'cluster') { const c = hit.c; if (pxPerM() < 0.5) flyTo({ x: c.x, y: c.y, d: ctl.getDistance() / 2.4 }); else showEvent(c.items[0].e); }
+    return;
   }
-  if (!ll) return;
-  if (S.tap === 'origin') S.origin = ll; else S.dest = ll;
-  recompute();
+  const ll = tapLL(sx, sy); if (!ll || !inBox(ll.lat, ll.lon)) return;
+  if (S.pickStart) { setStartPin(ll); toast('Start moved'); return; }
+  if ($('card').classList.contains('open') && !S.pin) { closeCard(); return; }
+  if (S.tab === 'routes') { if (S.stops.length >= 6) { toast('Up to 6 stops'); return; } S.stops.push({ ...ll, name: nearName(ll) }); recompute(); return; }
+  showPin(ll);
 }
-for (const el of [$('gl'), c2d]) {
-  const ptrs = new Map(); let start = null;
-  el.addEventListener('pointerdown', e => { ptrs.set(e.pointerId, 1); start = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
-  el.addEventListener('pointerup', e => {
-    ptrs.delete(e.pointerId);
-    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8 && performance.now() - start.t < 400) handleTap(e.clientX, e.clientY);
-    start = null;
-  });
-  el.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); start = null; });
+{ const elc = $('gl'), ptrs = new Map(); let start = null, lp = 0;
+  elc.addEventListener('pointerdown', e => { tween = null; ptrs.set(e.pointerId, 1); clearTimeout(lp); start = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+    if (start) lp = setTimeout(() => { if (start) { const ll = tapLL(start.x, start.y); start = null; if (ll && inBox(ll.lat, ll.lon)) { S.pin = ll; editPlace(ll); } } }, 600); });
+  elc.addEventListener('pointermove', e => { if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) { start = null; clearTimeout(lp); } });
+  elc.addEventListener('pointerup', e => { ptrs.delete(e.pointerId); clearTimeout(lp); if (start && performance.now() - start.t < 400) handleTap(e.clientX, e.clientY); start = null; });
+  elc.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); clearTimeout(lp); start = null; }); }
+
+// ---------- where am I ----------
+let geoWatch = null, wantCenter = false;
+function onPos(pos) {
+  const lat = pos.coords.latitude, lon = pos.coords.longitude;
+  if (!inBox(lat, lon)) { S.me = null; if (S.originMode === 'me') S.originMode = 'pin'; if (wantCenter) toast("You're outside downtown Toronto, so you won't appear on this map. It only covers downtown.", 6000); wantCenter = false; $('locBtn').classList.remove('on'); return; }
+  const moved = !S.me || distM(lat, lon, S.me.lat, S.me.lon) > 40; S.me = { lat, lon }; $('locBtn').classList.add('on');
+  if (wantCenter) { wantCenter = false; S.originMode = 'me'; if (F) { const [x, y] = restOf(S.me); flyTo({ x, y, d: Math.min(ctl.getDistance(), 9000) }); } recompute(); } else if (moved && S.originMode === 'me') recompute();
 }
-function setView(v) {
-  S.view = v; ['Map', '3d', 'Geo'].forEach(n => $('v' + n).classList.toggle('on', 'v' + n === 'v' + (v === 'map' ? 'Map' : v === '3d' ? '3d' : 'Geo')));
-  mapCtl.enabled = v === 'map'; ctl3.enabled = v === '3d';
-  $('gl').style.display = v === 'geo' ? 'none' : ''; c2d.style.display = v === 'geo' ? 'block' : 'none';
-  $('attr').style.display = v === 'map' ? '' : 'none'; $('warp').disabled = v !== 'map';
-  if (F) { if (v === '3d') update3D(); if (v === 'geo') draw2D(); updateReadout(); }
-  lastScale = 0;
+function locate() {
+  wantCenter = true;
+  if (qs.get('me')) { const [a, b] = qs.get('me').split(',').map(Number); return onPos({ coords: { latitude: a, longitude: b } }); }
+  if (!navigator.geolocation) return toast("This browser can't share your location.");
+  toast('Finding you…', 2000);
+  if (geoWatch === null) geoWatch = navigator.geolocation.watchPosition(onPos, e => { toast(e.code === 1 ? 'Location is turned off for this page. Allow it in your browser settings to see yourself on the map.' : "Couldn't find your location. Try again outside or near a window.", 6000); navigator.geolocation.clearWatch(geoWatch); geoWatch = null; }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+  else if (S.me) onPos({ coords: { latitude: S.me.lat, longitude: S.me.lon } });
 }
-$('vMap').onclick = () => setView('map'); $('v3d').onclick = () => setView('3d'); $('vGeo').onclick = () => setView('geo');
-$('warp').onclick = () => {
-  S.warp = S.warp === 'elastic' ? 'time' : 'elastic'; $('warp').textContent = S.warp === 'time' ? 'Time map' : 'Elastic'; $('warp').classList.toggle('on', S.warp === 'time');
-  if (S.warp === 'time') { S.tap = 'origin'; fitTime(); } else { S.tap = 'dest'; fitMap(F.Wm / 2, F.Hm / 2, 0, 0); }
-  $('tap').textContent = 'Tap: ' + (S.tap === 'origin' ? 'origin' : 'dest'); updateReadout(); lastScale = 0;
-};
-$('tap').onclick = () => { S.tap = S.tap === 'origin' ? 'dest' : 'origin'; $('tap').textContent = 'Tap: ' + (S.tap === 'origin' ? 'origin' : 'dest'); };
-$('gear').onclick = () => { $('settings').classList.toggle('open'); $('gear').classList.toggle('on'); $('layers').classList.remove('open'); $('layersBtn').classList.remove('on'); placeFab(); };
-const bindRange = (id, key, fmt, fn) => $(id).addEventListener('input', e => { S[key] = +e.target.value; $(id + 'V').textContent = fmt(S[key]); fn(); });
-bindRange('sigma', 'sigma', v => v.toFixed(1), recompute);
-bindRange('alpha', 'alpha', v => v.toFixed(2), recompute);
-bindRange('depth', 'depth', v => v.toFixed(2), () => { if (S.view === '3d') update3D(); });
-const tog = (id, key, fn) => $(id).onclick = () => { S[key] = !S[key]; $(id).classList.toggle('on', S[key]); fn && fn(); };
-tog('tK', 'showK', () => mapMat.uniforms.kOn.value = +S.showK); tog('tCong', 'showCong', () => mapMat.uniforms.congOn.value = +S.showCong);
-tog('tGeo', 'showGeo', () => { if (S.view === '3d') update3D(); if (S.view === 'geo') draw2D(); });
-$('play').onclick = () => {
-  if (S.source === 'live') { S.follow = true; const n = timeline().length; if (n) { $('time').value = n - 1; loadAt(n - 1).catch(e => setNote('Load failed: ' + e.message)); } return; }
-  S.playing = !S.playing; $('play').textContent = S.playing ? '❚❚' : '▶'; $('play').classList.toggle('on', S.playing);
-};
-let histTimer = 0;
-$('time').addEventListener('input', e => {
-  if (S.source === 'sim') { S.hour = +e.target.value; S.playing = false; $('play').textContent = '▶'; $('play').classList.remove('on'); setSim(); }
-  else { const i = +e.target.value; S.follow = i >= timeline().length - 1; clearTimeout(histTimer); histTimer = setTimeout(() => loadAt(i).catch(er => setNote('History fetch failed: ' + er.message)), 200); updateReadout(); }
-});
-$('srcSim').onclick = () => setSource('sim'); $('srcLive').onclick = () => setSource('live');
-$('srcLive').disabled = !hasLive;
+$('locBtn').onclick = locate;
+$('tiltBtn').onclick = () => { const flat = ctl.getPolarAngle() < 0.3; flyTo({ p: flat ? 0.95 : 0.001 }); };
+
+// ---------- bottom sheet, tabs, summary ----------
+function setSheet(open) { $('dock').classList.toggle('open', open); }
+function measure() { document.documentElement.style.setProperty('--dock', dockH() + 'px'); }
+function setTab(t) { S.tab = t; for (const [id, k] of [['tabMap', 'map'], ['tabRoutes', 'routes'], ['tabPlaces', 'places']]) $(id).classList.toggle('on', k === t); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.tab === t)); $('more').scrollTop = 0; updateUI(); }
+$('tabMap').onclick = () => { if (S.tab === 'map') setSheet(!$('dock').classList.contains('open')); else setTab('map'); };
+$('tabRoutes').onclick = () => { setTab('routes'); setSheet(!S.stops.length); };
+$('tabPlaces').onclick = () => { setTab('places'); setSheet(true); };
+$('search').onclick = () => { setTab('routes'); setSheet(true); };
+{ let y0 = null; const g = $('grab'); g.addEventListener('pointerdown', e => { y0 = e.clientY; }); addEventListener('pointerup', e => { if (y0 === null) return; const d = e.clientY - y0; y0 = null; setSheet(d < -15 ? true : d > 15 ? false : !$('dock').classList.contains('open')); }); }
+$('legendBtn').onclick = () => { setTab('map'); setSheet(true); setTimeout(() => { $('more').scrollTop = $('legendH').offsetTop - $('more').offsetTop - 6; }, 60); };
+$('dotBtn').onclick = () => $('statusPop').classList.toggle('open');
+function rowBtn(ic, title, sub, right, rsub, fn, icCol) { const b = el('button', 'rowbtn'), i = el('span', 'ic', ic); if (icCol) { i.style.background = icCol; i.style.color = '#fff'; } const tx = el('span', 'tx'); tx.append(el('b', '', title), el('span', '', sub)); const rt = el('span', 'rt', right); if (rsub) rt.appendChild(el('small', '', rsub)); b.append(i, tx, rt); b.onclick = fn; return b; }
+const clsCol = c => c ? (S.cb ? c.cb : c.color) : '#8a93a3';
+function updateStatus() {
+  const live = S.source === 'live', fr = freshness(S.grid && S.grid.sampledAt), off = navigator.onLine === false; let dot = 'ok', title = 'Live', txt = '', ban = '', btn = '';
+  if (off) { dot = 'bad'; title = 'Offline'; txt = fr.label ? `Showing the last traffic we received (${fr.label}).` : 'No connection.'; ban = "You're offline. " + txt; }
+  else if (ST.loading) { dot = 'wait'; title = 'Loading'; txt = 'Getting live traffic…'; }
+  else if (!live) { dot = 'bad'; title = 'Demo traffic'; txt = "This is a made-up rush hour, not real traffic."; ban = (ST.liveErr ? "Can't reach live traffic right now. " : '') + 'Showing demo traffic, not real.'; btn = hasLive ? 'Try again' : ''; }
+  else if (fr.stale) { dot = 'warn'; title = 'Out of date'; txt = `Last update ${fr.label}. Traffic may have changed since.`; }
+  else txt = `Updated ${fr.label}. Refreshes by itself.`;
+  if (live && !ST.loading) { const FN = { tomtom: 'TomTom', esri: 'Esri' }; txt += ' Data: ' + ((S.grid.parts || []).map(f => FN[f] || f).join(' + ') || '–') + '.'; }
+  $('dot').className = dot; $('stTitle').textContent = title; $('stText').textContent = txt; $('banner').classList.toggle('open', !!ban); $('bannerTxt').textContent = ban; $('bannerBtn').style.display = btn ? '' : 'none'; $('bannerBtn').textContent = btn;
+  return { live, fr, off, line: off ? 'Offline · last update ' + (fr.label || 'unknown') : ST.loading ? 'Getting live traffic…' : !live ? 'Demo traffic, not real' : fr.stale ? `Last update ${fr.label} · may be out of date` : `Live · updated ${fr.label}` };
+}
+$('bannerBtn').onclick = () => setSource('live');
+function updateUI() {
+  const st = updateStatus(); if (!F || !SUM) { $('subline').textContent = st.line; measure(); return; }
+  const H = $('headline'), sub = $('subline'); H.textContent = '';
+  if (S.tab === 'map') { H.append('Downtown is moving at ', el('b', '', SUM.pct + '%'), ' of normal speed'); sub.textContent = st.line; }
+  else if (S.tab === 'routes') {
+    if (ROUTE) { const slow = ROUTE.now - ROUTE.normal >= 1; H.append(el('b', '', fmtMin(ROUTE.now)), ' · ' + delayText(ROUTE.now, ROUTE.normal)); sub.textContent = `From ${S.originLabel} to ${S.stops.map(s => s.name).join(', then ')}`; H.lastChild.textContent = ' · ' + delayText(ROUTE.now, ROUTE.normal); void slow; }
+    else { H.textContent = S.pickStart ? 'Tap the map where you start' : "Tap the map where you're going"; sub.textContent = `Starting from ${S.originLabel}`; }
+  } else { H.textContent = PL.length ? 'Your places' : 'Save your places'; sub.textContent = PL.length ? `${PL.length} saved · tap one for the travel time now` : 'Press and hold the map to save a spot'; }
+  $('searchTxt').textContent = ROUTE ? S.stops.map(s => s.name).join(' → ') : 'Where to?';
+  // map pane
+  $('statLine').textContent = `Traffic is ${SUM.mood}: about ${Math.round(SUM.mean * FREE_FLOW_KMH)} km/h on average. ` + (EV.ok ? `${EV.nClosed} closures. ` : '') + (WX.d && WX.d.temp !== null ? `${Math.round(WX.d.temp)}°C, ${(WX.d.cond || '').toLowerCase()}.` : ''); $('tSpeed').textContent = SUM.pct + '%'; $('tClosed').textContent = EV.ok ? EV.nClosed : '–';
+  if (WX.d) { $('tWx').textContent = WX.d.temp !== null ? Math.round(WX.d.temp) + '°C' : '–'; $('tWxS').textContent = WX.d.cond || 'weather'; const w = $('wxWarn'); w.textContent = ''; for (const x of WX.d.warnings) w.appendChild(el('div', 'hint slow', 'Weather warning: ' + x.text)); } else $('tWxS').textContent = WX.err ? 'weather unavailable' : 'weather';
+  const wl = $('worst'); wl.textContent = '';
+  for (const w of WORST) { const c = speedClass(w.r); wl.appendChild(rowBtn('', w.name, `${c.label} · about ${Math.round(w.r * 100)}% of normal speed`, '', '', () => { const [x, y] = restOf(w); flyTo({ x, y, d: 9000 }); setSheet(false); }, clsCol(c))); }
+  $('physStats').textContent = `Right now: average n = ${F.meanN.toFixed(2)}, strongest curvature K = ${(F.maxK * 1e6).toFixed(2)} per km².` + (EV.ok === false ? ` Road events unavailable (${EV.err}).` : '') + (TT.ok === false ? ' Transit positions unavailable.' : '');
+  // routes pane
+  const rr = $('rResult'); rr.textContent = '';
+  if (ROUTE) { const d = el('div', 'big', fmtMin(ROUTE.now)); d.appendChild(el('small', ROUTE.now - ROUTE.normal >= 1 ? 'slow' : 'fine', delayText(ROUTE.now, ROUTE.normal))); rr.append(d, el('div', 'hint', `Usually about ${fmtMin(ROUTE.normal)} on clear roads. The blue line is the quickest way right now.`)); }
+  const rf = $('rFrom'); rf.textContent = '';
+  const chip = (label, on, fn) => { const b = el('button', 'pill' + (on ? ' on' : ''), label); b.onclick = fn; return b; };
+  rf.appendChild(chip('My location', S.originMode === 'me', () => { if (S.me) { S.originMode = 'me'; recompute(); } else locate(); }));
+  for (const p of PL) if (inBox(p.lat, p.lon)) rf.appendChild(chip(p.name, S.originMode === p.id, () => { S.originMode = p.id; recompute(); }));
+  rf.appendChild(chip(S.originMode === 'pin' ? 'Green pin (tap to move)' : 'Pick on map', S.originMode === 'pin', () => { S.pickStart = true; setSheet(false); updateUI(); }));
+  const rs = $('rStops'); rs.textContent = '';
+  S.stops.forEach((s, k) => { const leg = ROUTE && ROUTE.legs[k], row = rowBtn(String(k + 1), s.name, leg ? delayText(leg.now, leg.normal) : '', leg ? fmtMin(leg.now) : '', '', () => { const [x, y] = restOf(s); flyTo({ x, y }); setSheet(false); }, '#d81b60');
+    const x = el('button', 'x', '✕'); x.setAttribute('aria-label', 'Remove stop'); x.onclick = ev => { ev.stopPropagation(); S.stops.splice(k, 1); recompute(); }; row.appendChild(x); rs.appendChild(row); });
+  $('rHint').textContent = S.stops.length ? 'Tap the map to add another stop (up to 6).' : "Tap the map to choose where you're going, or pick a saved place.";
+  const rq = $('rQuick'); rq.textContent = ''; for (const p of PL) if (inBox(p.lat, p.lon) && p.id !== S.originMode) rq.appendChild(chip(p.name, false, () => { S.stops.push({ lat: p.lat, lon: p.lon, name: p.name }); recompute(); }));
+  $('rBest').style.display = S.stops.length > 1 ? '' : 'none'; $('rClear').style.display = S.stops.length ? '' : 'none';
+  // places pane
+  const pl = $('pList'); pl.textContent = ''; if (!PL.length) pl.appendChild(el('div', 'hint', 'No places yet. Save Home, Work or anywhere you go, and see the traffic and travel time to each at a glance.'));
+  for (const p of PL) { const inb = inBox(p.lat, p.lon), [ci, cj] = latLonToCell(S.grid, p), c = inb ? speedClass(localSpeed(S.grid.r, F.nx, F.ny, ci, cj, 2)) : null, t = inb ? timesTo(p) : null;
+    pl.appendChild(rowBtn(p.name.slice(0, 1).toUpperCase(), p.name, inb ? `Traffic nearby: ${c ? c.label.toLowerCase() : 'no reading'}` : 'Outside downtown', t ? fmtMin(t.now) : '', t ? 'from ' + S.originName : '', () => { if (inb) { const [x, y] = restOf(p); flyTo({ x, y }); } showPlace(p); }, inb ? clsCol(c) : '#8a93a3')); }
+  measure();
+}
+function buildLegend() {
+  const sc = $('scale'); sc.textContent = ''; for (const c of SPEED_CLASSES) { const d = el('div'), i = el('i'); i.style.background = S.cb ? c.cb : c.color; d.append(i, el('b', '', c.label), c.range + ' of normal'); sc.appendChild(d); }
+  const L = $('legend'); L.textContent = '';
+  const ic = (kind, t) => { const d = el('div', 'lg'), cv = el('canvas'); cv.width = cv.height = 56; const c = cv.getContext('2d'); c.scale(2, 2); if (kind === 'ttc') drawBadge(c, 14, 14, '504', '#DA251D'); else drawIcon(c, kind, 14, 14, 11); d.append(cv, t); L.appendChild(d); };
+  const sw = (cls, t) => { const d = el('div', 'lg'); d.append(el('i', cls), t); L.appendChild(d); };
+  sw('cl', 'Red line: this stretch of road is closed'); ic('closure', 'Road closed'); ic('roadwork', 'Road work or a closed lane'); ic('crash', 'Crash or hazard'); ic('congestion', 'Slow traffic report (in "Minor reports")');
+  ic('ttc', 'TTC bus or streetcar with its route number (a red dot when zoomed out)'); sw('ln', 'Blue line: quickest way right now'); sw('rg', 'Rings: how many minutes away from your start');
+  L.appendChild(el('div', 'hint', 'A small number on a symbol means several in the same spot: tap to zoom in. Tap any symbol for details. Tilt the map (two fingers, or 3D) to see slow areas as hills.'));
+}
+const pill = (id, key, fn) => { const e = $(id), set = () => { e.classList.toggle('on', !!S[key]); e.setAttribute('aria-pressed', !!S[key]); }; set(); e.onclick = () => { S[key] = !S[key]; set(); savePrefs(); fn && fn(); }; };
+pill('pCong', 'showCong', () => { mapMat.uniforms.congOn.value = +S.showCong; }); pill('pClo', 'showClo', recompute); pill('pInc', 'showInc'); pill('pMinor', 'showMinor'); pill('pTtc', 'showTtc', loadTtc);
+pill('pLabels', 'showLabels'); pill('pRings', 'showRings'); pill('pWalls', 'wallsOn', recompute); pill('pCb', 'cb', () => { buildLegend(); recompute(); });
+for (const id of ['pFlow', 'pStretch', 'stretchRow', 'stretchHint']) $(id).remove();
+mapMat.uniforms.congOn.value = +S.showCong;
+function applyTheme() {
+  const q = qs.get('theme'); dark = q ? q === 'dark' : S.dark === null ? matchMedia('(prefers-color-scheme: dark)').matches : !!S.dark;
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'; document.querySelector('meta[name=theme-color]').content = dark ? '#0e1116' : '#f4f5f7';
+  scene.background.setHex(dark ? 0x0e1116 : 0xe9ecef); $('pDark').classList.toggle('on', dark);
+  if (MAP) { tiles = loadTiles(S.grid.bbox); mapMat.uniforms.tMap.value = tiles.tex; }
+}
+$('pDark').onclick = () => { S.dark = !dark; savePrefs(); applyTheme(); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+$('sigma').addEventListener('input', e => { S.sigma = +e.target.value; recompute(); }); $('depth').addEventListener('input', e => { S.depth = +e.target.value; recompute(); });
+$('rClear').onclick = () => { S.stops = []; recompute(); };
+$('rBest').onclick = () => { const { nx, ny, dx, dy } = F, pts = [S.origin, ...S.stops], cells = pts.map(cellOf), D = cells.map(c => { const d = dijkstra(F.nG, nx, ny, dx, dy, c).dist; return cells.map(t => d[t]); }); S.stops = bestOrder(D).map(k => pts[k]); recompute(); toast('Stops put in the quickest order'); };
+function addFromText(txt, msgEl, then) {
+  const r = parseMapsText(txt), m = $(msgEl);
+  if (!r) m.textContent = "Couldn't find a location in that. Paste a full Google Maps link, or coordinates like 43.65, -79.38.";
+  else if (r.short) m.textContent = "That's a short link, which can't be opened from here. Open it, then copy the full address from the browser's address bar and paste that.";
+  else if (!inBox(r.lat, r.lon)) m.textContent = 'That spot is outside downtown Toronto, which is all this map covers.';
+  else { m.textContent = ''; then(r); return true; }
+  return false;
+}
+$('rPasteGo').onclick = () => { if (addFromText($('rPaste').value, 'rMsg', r => { S.stops.push({ lat: r.lat, lon: r.lon, name: r.name || nearName(r) }); recompute(); })) $('rPaste').value = ''; };
+$('aPasteGo').onclick = () => { if (addFromText($('aPaste').value, 'aMsg', r => { S.pin = r; editPlace(r, null, r.name); })) $('aPaste').value = ''; };
+$('aHere').onclick = () => { if (S.me) { S.pin = S.me; editPlace(S.me, null, 'Home'); } else { locate(); $('aMsg').textContent = 'Finding you. Tap this again once the blue dot appears.'; } };
+$('aFile').onclick = () => $('aFileIn').click();
+$('aFileIn').onchange = async e => { const f = e.target.files[0]; if (!f) return; const all = parseTakeout(await f.text()), ok = all.filter(p => inBox(p.lat, p.lon)); let n = 0;
+  for (const p of ok) if (!PL.some(q => distM(q.lat, q.lon, p.lat, p.lon) < 30)) { PL.push({ id: 'p' + Date.now().toString(36) + n, name: p.name.slice(0, 30), lat: p.lat, lon: p.lon }); n++; }
+  LS.set('tc_places', PL); $('aMsg').textContent = all.length ? `Added ${n} place${n === 1 ? '' : 's'} in downtown Toronto. Skipped ${all.length - n} that were outside downtown or already saved.` : "Couldn't read any places from that file. Pick \"Saved Places.json\" from your Google Takeout download."; e.target.value = ''; recompute(); };
+
+// ---------- first-run explainer ----------
+{ const sl = $('slides'), dots = [...$('dots').children], idx = () => Math.round(sl.scrollLeft / sl.clientWidth);
+  const sync = () => { const i = idx(); dots.forEach((d, k) => d.classList.toggle('on', k === i)); $('introNext').textContent = i >= 2 ? 'Got it' : 'Next'; };
+  sl.addEventListener('scroll', sync);
+  const close = () => { $('intro').classList.remove('open'); LS.set('tc_intro_v2', 1); };
+  $('introNext').onclick = () => { const i = idx(); if (i >= 2) close(); else sl.scrollTo({ left: (i + 1) * sl.clientWidth, behavior: 'smooth' }); };
+  $('introSkip').onclick = close; $('intro').addEventListener('click', e => { if (e.target === $('intro')) close(); });
+  const open = () => { $('intro').classList.add('open'); sl.scrollLeft = 0; sync(); };
+  $('helpBtn').onclick = open; if (qs.get('intro') === '1' || (qs.get('intro') !== '0' && !LS.get('tc_intro_v2', 0))) open(); }
 
 // ---------- data sources ----------
+function setNote(s) { $('note').textContent = s ? 'Technical note: ' + s : ''; }
 function setSim() { S.grid = { nx: NX, ny: NY, bbox: DEFAULT_BBOX, r: simulateR(NX, NY, DEFAULT_BBOX, S.hour), sampledAt: null }; recompute(); }
 let sb = null, hist = [], channel = null; const rowCache = new Map();
 let sbP = null; // one client, even when several callers race
@@ -1064,81 +1360,61 @@ async function fetchRow(id) {
   const { data, error } = await sb.from(CONFIG.TABLE).select('*').eq('id', id).single(); if (error) throw error;
   rowCache.set(id, data); if (rowCache.size > 40) rowCache.delete(rowCache.keys().next().value); return data;
 }
-// slider timeline: rows of the chosen feed (blend: every row; each step blends the latest TomTom and Esri rows at that time)
-function timeline() { return S.feed === 'blend' ? hist : hist.filter(h => sourceFamily(h.source) === S.feed); }
-function syncSlider() { const el = $('time'), n = timeline().length; el.min = 0; el.max = Math.max(0, n - 1); el.step = 1; if (S.follow) el.value = el.max; }
-async function loadAt(i) {
-  const h = timeline()[i]; if (!h) { setNote(`No ${S.feed} rows yet`); return; }
-  const picks = rowsAt(hist, Date.parse(h.sampled_at), S.feed);
-  const grid = combineGrids((await Promise.all(picks.map(p => fetchRow(p.id)))).map(rowToGrid));
-  if (!grid) return; if (S.source !== 'live') return;
+// the "now" surface: per source the mean of its last few samples (15 min), then both sources blended
+async function loadNow() {
+  const now = Date.now(), fams = S.feed === 'blend' ? ['tomtom', 'esri'] : [S.feed], per = [];
+  const newest = Math.max(...hist.map(h => Date.parse(h.sampled_at)));
+  for (const f of fams) {
+    const rows = recentRows(hist, now, f).filter(h => newest - Date.parse(h.sampled_at) <= 60 * 60e3); if (!rows.length) continue;
+    const gs = (await Promise.all(rows.map(h => fetchRow(h.id)))).map(rowToGrid).filter((g, _, a) => sameGrid(g, a[0]));
+    per.push({ ...gs[0], r: meanR(gs.map(g => g.r)) });
+  }
+  const grid = combineGrids(per); if (!grid || S.source !== 'live') return;
   S.grid = grid; recompute();
 }
 async function refreshHist() {
-  const since = new Date(Date.now() - 24 * 3600e3).toISOString();
-  const hr = await sb.from(CONFIG.TABLE).select('id,source,sampled_at').gte('sampled_at', since).order('sampled_at', { ascending: true });
-  if (hr.error) throw hr.error; hist = hr.data || [];
-  if (!hist.length) { const { data, error } = await sb.from(CONFIG.TABLE).select('id,source,sampled_at').order('sampled_at', { ascending: false }).limit(10); if (error) throw error; hist = (data || []).reverse(); }
+  const { data, error } = await sb.from(CONFIG.TABLE).select('id,source,sampled_at').order('sampled_at', { ascending: false }).limit(16); if (error) throw error;
+  hist = (data || []).reverse();
 }
+const setFeedButtons = () => [['fTomtom', 'tomtom'], ['fEsri', 'esri'], ['fBlend', 'blend']].forEach(([id, f]) => { $(id).classList.toggle('on', S.feed === f); $(id).disabled = S.source !== 'live' || (f !== 'blend' && !hist.some(h => sourceFamily(h.source) === f)); });
+for (const [id, f] of [['fTomtom', 'tomtom'], ['fEsri', 'esri'], ['fBlend', 'blend']]) $(id).onclick = () => { S.feed = f; setFeedButtons(); if (S.source === 'live') loadNow().catch(e => setNote(e.message)); };
 async function startLive() {
-  setNote('Connecting to Supabase…');
   await getSb(); await refreshHist();
   if (!hist.length) throw new Error('traffic_grid is empty');
-  if (!timeline().length) S.feed = 'blend';
-  S.follow = true; setFeedButtons(); syncSlider(); await loadAt(timeline().length - 1);
-  if (!channel) channel = sb.channel('traffic_grid_inserts').on('postgres_changes', { event: 'INSERT', schema: 'public', table: CONFIG.TABLE }, async pl => {
-    try {
-      const row = pl.new; if (!row || !row.id) return;
-      if (!hist.some(h => h.id === row.id)) hist.push({ id: row.id, source: row.source, sampled_at: row.sampled_at });
-      if (row.r && row.nx) rowCache.set(row.id, row);
-      setFeedButtons(); syncSlider();
-      if (S.follow && S.source === 'live' && (S.feed === 'blend' || sourceFamily(row.source) === S.feed)) await loadAt(timeline().length - 1);
-    } catch (e) { setNote('Realtime row failed: ' + e.message); }
-  }).subscribe(st => setNote('Realtime: ' + st.toLowerCase()));
+  if (S.feed !== 'blend' && !hist.some(h => sourceFamily(h.source) === S.feed)) S.feed = 'blend';
+  await loadNow();
+  if (!channel) {
+    channel = sb.channel('traffic_grid_inserts').on('postgres_changes', { event: 'INSERT', schema: 'public', table: CONFIG.TABLE }, async pl => {
+      try { const row = pl.new; if (!row || !row.id) return; if (!hist.some(h => h.id === row.id)) hist.push({ id: row.id, source: row.source, sampled_at: row.sampled_at }); if (row.r && row.nx) rowCache.set(row.id, row); setFeedButtons(); if (S.source === 'live') await loadNow(); } catch (e) { setNote(e.message); }
+    }).subscribe();
+    setInterval(async () => { if (S.source !== 'live' || navigator.onLine === false) return; try { await refreshHist(); await loadNow(); } catch (e) { setNote(e.message); } }, 60e3); // also poll every minute in case Realtime drops
+  }
 }
 async function setSource(src) {
-  S.source = src; $('srcSim').classList.toggle('on', src === 'sim'); $('srcLive').classList.toggle('on', src === 'live');
-  S.playing = false; $('play').textContent = src === 'live' ? '●' : '▶'; $('play').classList.remove('on');
-  if (src === 'sim') { const tl = $('time'); tl.min = 0; tl.max = 24; tl.step = 0.05; tl.value = S.hour; setNote(hasLive ? '' : 'Live mode: set SUPABASE_URL and SUPABASE_ANON_KEY in CONFIG or the URL.'); setSim(); return; }
-  try { await startLive(); } catch (e) { setNote('Live failed (' + (e.message || e) + '); showing simulation.'); S.source = 'sim'; setSource('sim'); }
-  setFeedButtons();
+  S.source = src; ST.loading = src === 'live'; updateUI();
+  if (src === 'sim') { ST.loading = false; setSim(); return; }
+  try { await startLive(); ST.liveErr = ''; ST.loading = false; } catch (e) { ST.liveErr = e.message || String(e); setNote('Live failed: ' + ST.liveErr); ST.loading = false; S.source = 'sim'; setSim(); }
+  setFeedButtons(); updateUI();
 }
+addEventListener('online', () => { updateUI(); if (hasLive && S.source !== 'live' && qs.get('mode') !== 'sim') setSource('live'); }); addEventListener('offline', updateUI);
 
 // ---------- loop ----------
-function resize() {
-  renderer.setSize(innerWidth, innerHeight, false); cam3.aspect = innerWidth / innerHeight; cam3.updateProjectionMatrix(); resizeMapCam();
-  const k3 = Math.max(1, 0.8 / cam3.aspect); cam3.position.set(0, 8 * k3, 9 * k3);
-  document.documentElement.style.setProperty('--barh', $('bar').offsetHeight + 'px');
-  if (S.view === 'geo' && F) draw2D();
-  placeFab();
-}
+function resize() { VW = innerWidth; VH = innerHeight; renderer.setSize(VW, VH, false); cam.aspect = VW / VH; cam.updateProjectionMatrix(); measure(); }
 addEventListener('resize', resize);
-let last = performance.now(), lastSim = 0;
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (S.playing && S.source === 'sim') {
-    S.hour = (S.hour + dt * 1.2) % 24; $('time').value = S.hour; $('tlabel').textContent = fmtH(S.hour);
-    if (now - lastSim > 220) { lastSim = now; setSim(); }
-  }
-  if (MAP && S.view === 'map') { stepTween(now); stepMap(); mapCtl.update(); renderer.render(mapScene, mapCam); }
-  else if (S.view === '3d' && SHEET3) { ctl3.update(); renderer.render(scene3, cam3); }
-  updateScale(now);
+  if (MAP && F) { stepTween(now); ctl.update(); stepMap(); renderer.render(scene, cam); if (F.rings[0].rest === undefined) for (const r of F.rings) { r.rest = new Float32Array(r.s.length); for (let k = 0; k < r.s.length; k += 2) { r.rest[k] = ((r.s[k] + 0.5) / F.nx - 0.5) * F.Wm; r.rest[k + 1] = ((r.s[k + 1] + 0.5) / F.ny - 0.5) * F.Hm; } } drawOverlay(now); $('tiltBtn').textContent = ctl.getPolarAngle() < 0.3 ? '3D' : '2D'; }
   requestAnimationFrame(frame);
 }
-resize(); setView('map');
-if (qs.get('hour')) { S.hour = +qs.get('hour'); $('time').value = S.hour; }
-setFeedButtons(); updateLegend();
-loadWx(); setInterval(loadWx, 10 * 60e3);
-loadBikes(); setInterval(loadBikes, 60e3);
-getSb().then(startEvents).catch(e => { EV.ok = false; EV.err = e.message; updateLegend(); });
+applyTheme(); resize(); buildLegend(); setFeedButtons(); updateUI();
+{ const home = PL.find(p => /^home$/i.test(p.name) && inBox(p.lat, p.lon)); if (home) S.originMode = home.id; }
+loadWx(); setInterval(loadWx, 10 * 60e3); setInterval(updateUI, 30e3);
+getSb().then(() => { startEvents(); loadTtc(); setInterval(loadTtc, 30e3); }).catch(e => { EV.ok = false; EV.err = e.message; });
 setSource(S.source).then(() => {
-  resize(); requestAnimationFrame(frame);
-  if (['3d', 'geo'].includes(qs.get('view'))) setView(qs.get('view'));
-  if (qs.get('warp') === 'time') $('warp').onclick();
-  if (qs.get('play') === '1') $('play').onclick();
-  if (qs.get('overlays') === '0') { $('tK').onclick(); $('tCong').onclick(); $('tGeo').onclick(); }
+  resize(); buildMarks(); requestAnimationFrame(frame);
+  if (qs.get('view') === '3d' || qs.get('tilt') === '1') fitAll(false, 0.95);
+  if (qs.get('me')) locate();
 });
-window.__tc = { S, get F() { return F; }, get MAP() { return MAP; }, EV, BK, WX, get hist() { return hist; }, pickFeature, screenOf, showInfo };
+window.__tc = { S, get F() { return F; }, get MAP() { return MAP; }, get ROUTE() { return ROUTE; }, get HIT() { return HIT; }, EV, TT, WX, get hist() { return hist; }, pickFeature, handleTap, setTab, setSheet, LL: (a, b) => LL(a, b), flyTo, fitAll };
 </script>
 </body>
 </html>

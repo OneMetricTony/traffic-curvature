@@ -111,16 +111,20 @@ export default {
         { skipped: true, tiles: coords.length, ok: okTiles, cells: known.length },
         { status: 502 },
       );
-    const { error } = await ctx.supabaseAdmin
+    const { data: row, error } = await ctx.supabaseAdmin
       .from("traffic_grid")
-      .insert({ source: `tomtom-orbis-z${ZOOM}`, nx: NX, ny: NY, bbox: BBOX, r, mean_r });
+      .insert({ source: `tomtom-orbis-z${ZOOM}`, nx: NX, ny: NY, bbox: BBOX, r, mean_r })
+      .select("id")
+      .single();
     if (error) return Response.json({ error: error.message }, { status: 500 });
+    const { error: fe } = await ctx.supabaseAdmin.rpc("fold_traffic_baseline", { p_grid_id: row.id });
     return Response.json({
       tiles: coords.length,
       ok: tiles.filter(Boolean).length,
       segments,
       cells: known.length,
       mean_r,
+      baseline_error: fe?.message ?? null,
     });
   }),
 };
